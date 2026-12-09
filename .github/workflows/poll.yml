@@ -1,0 +1,79 @@
+name: Poll Name That LLM Leaderboard
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      ticks:
+        description: "Number of 1-minute polls in this run"
+        required: false
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: poll-leaderboard
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore state from data branch
+        run: |
+          mkdir -p work_data
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth=1 origin data
+            git show origin/data:state.json.gz > work_data/state.json.gz
+            echo "Restored state.json.gz ($(wc -c < work_data/state.json.gz) bytes)"
+          else
+            echo "No existing data branch found; starting fresh"
+          fi
+
+      - name: Run 1-minute polling burst
+        env:
+          KAGGLE_CREDENTIALS_JSON: ${{ secrets.KAGGLE_CREDENTIALS_JSON }}
+        run: |
+          TICKS="${{ github.event.inputs.ticks || '4' }}"
+          python poll_loop.py \
+            --data ./work_data \
+            --ticks "$TICKS" \
+            --interval 60 \
+            --max-seconds 220
+
+      - name: Publish single-commit orphan data branch
+        run: |
+          mkdir -p /tmp/data_publish
+          cp work_data/leaderboard.json /tmp/data_publish/leaderboard.json
+          cp work_data/leaderboard.meta.json /tmp/data_publish/leaderboard.meta.json
+          cp work_data/state.json.gz /tmp/data_publish/state.json.gz
+
+          cd /tmp/data_publish
+          git init -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add leaderboard.json leaderboard.meta.json state.json.gz
+          UPDATED=$(python3 -c 'import json; print(json.load(open("leaderboard.meta.json")).get("updated_at",""))')
+          TEAMS=$(python3 -c 'import json; print(json.load(open("leaderboard.meta.json")).get("team_count",0))')
+          git commit -m "Update leaderboard: ${UPDATED} (${TEAMS} teams)"
+
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin data

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+local_data/
+*.zip
+*.csv
+credentials.json
+kaggle.json
+.env
+.DS_Store

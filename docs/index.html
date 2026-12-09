@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Name That LLM — Historical Leaderboard &amp; Runtimes</title>
+<meta name="description" content="Live historical Kaggle leaderboard and inferred submission runtimes for the Name That LLM competition.">
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --header-bg: #0d1b2a;
+    --empty-cell: #1a2744;
+    --active-cell: #0d2818;
+    --active-cell-hover: #123822;
+    --border: #2a334d;
+    --border-strong: #374569;
+    --cyan: #00d9ff;
+    --emerald: #10b981;
+    --gold: #fbbf24;
+    --silver: #cbd5e1;
+    --bronze: #d97706;
+    --danger: #ef4444;
+    --text: #eeeeee;
+    --muted: #8b95ad;
+    --dim: #5e6880;
+
+    --pos-width: 52px;
+    --team-width: 196px;
+    --final-width: 0px;
+    --score-width: 66px;
+    --subs-width: 54px;
+    --date-col-width: 64px;
+    --header-height: 36px;
+    --row-height: 48px;
+  }
+
+  body.has-private {
+    --final-width: 66px;
+  }
+
+  body.user-sorted {
+    --pos-width: 82px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 14px 10px;
+    gap: 8px;
+  }
+
+  /* Header */
+  .top-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--cyan);
+    letter-spacing: -0.01em;
+    text-align: center;
+  }
+
+  .comp-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    background: var(--surface);
+    color: #9fb3c8;
+    border: 1px solid #2a3a5e;
+    transition: border-color 0.15s, color 0.15s;
+  }
+
+  .comp-badge:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  /* Status Banner (matches arc3.huikang.dev) */
+  .status-bar {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid #233252;
+    border-radius: 8px;
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    font-size: 12.5px;
+  }
+
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--emerald);
+    flex-shrink: 0;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+    animation: pulse 2.2s ease-in-out infinite;
+  }
+
+  .live-dot.loading {
+    background: var(--gold);
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+  }
+
+  .live-dot.error {
+    background: var(--danger);
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+    animation: none;
+  }
+
+  .live-dot.ended {
+    background: var(--cyan);
+    box-shadow: none;
+    animation: none;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+
+  .status-text {
+    color: var(--emerald);
+    line-height: 1.35;
+  }
+
+  .status-text.loading { color: var(--gold); }
+  .status-text.error { color: var(--danger); }
+
+  .status-sub {
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+
+  .medals-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+
+  .medal-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #101930;
+    border: 1px solid #243354;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .medal-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .medal-dot.gold { background: var(--gold); }
+  .medal-dot.silver { background: var(--silver); }
+  .medal-dot.bronze { background: var(--bronze); }
+
+  /* Controls Row */
+  .controls-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+
+  .controls-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+  }
+
+  .search-wrap {
+    position: relative;
+    width: 260px;
+    max-width: 100%;
+  }
+
+  .search-input {
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid #2a3a5e;
+    border-radius: 7px;
+    padding: 6px 28px 6px 10px;
+    font-size: 12.5px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .search-input::placeholder {
+    color: #6b7a99;
+  }
+
+  .search-input:focus {
+    border-color: var(--cyan);
+  }
+
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    padding: 2px 4px;
+    display: none;
+  }
+
+  .search-clear.visible { display: block; }
+  .search-clear:hover { color: var(--text); }
+
+  .pill-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    background: var(--surface);
+    color: #9fb3c8;
+    border: 1px solid #2a3a5e;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    user-select: none;
+  }
+
+  .pill:hover {
+    border-color: var(--cyan);
+    color: var(--text);
+  }
+
+  .pill.active {
+    background: var(--cyan);
+    color: var(--header-bg);
+    border-color: var(--cyan);
+  }
+
+  .controls-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .row-count {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .icon-btn {
+    background: var(--surface);
+    color: #9fb3c8;
+    border: 1px solid #2a3a5e;
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.12s, color 0.12s;
+  }
+
+  .icon-btn:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  /* Matrix Container */
+  .grid-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    position: relative;
+  }
+
+  .grid-container::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .grid-container::-webkit-scrollbar-track {
+    background: #101930;
+  }
+  .grid-container::-webkit-scrollbar-thumb {
+    background: #2f4066;
+    border-radius: 5px;
+  }
+  .grid-container::-webkit-scrollbar-thumb:hover {
+    background: #3f5585;
+  }
+
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: max-content;
+    min-width: 100%;
+    table-layout: fixed;
+    font-variant-numeric: tabular-nums;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: var(--header-height);
+    background: var(--header-bg);
+    color: var(--cyan);
+    font-weight: 600;
+    font-size: 12px;
+    text-align: center;
+    border-bottom: 1px solid var(--border-strong);
+    border-right: 1px solid var(--border);
+    padding: 0 4px;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  thead th.sortable {
+    cursor: pointer;
+    transition: color 0.12s, background 0.12s;
+  }
+
+  thead th.sortable:hover {
+    color: var(--gold);
+    background: #12243a;
+  }
+
+  thead th.sort-active {
+    color: var(--gold);
+  }
+
+  thead th.final-header {
+    color: var(--gold);
+  }
+
+  thead th.live-day {
+    border-bottom: 2px solid var(--emerald);
+  }
+
+  tbody tr {
+    height: var(--row-height);
+    content-visibility: auto;
+    contain-intrinsic-size: auto var(--row-height);
+  }
+
+  tbody tr:hover td.sticky-col {
+    background: #1c2c4f;
+  }
+
+  tbody td {
+    height: var(--row-height);
+    border-bottom: 1px solid #252f47;
+    border-right: 1px solid #252f47;
+    text-align: center;
+    vertical-align: middle;
+    padding: 2px 4px;
+  }
+
+  /* Sticky Left Columns */
+  .col-pos {
+    width: var(--pos-width);
+    min-width: var(--pos-width);
+    max-width: var(--pos-width);
+    left: 0;
+  }
+
+  .col-team {
+    width: var(--team-width);
+    min-width: var(--team-width);
+    max-width: var(--team-width);
+    left: var(--pos-width);
+    text-align: left !important;
+    padding-left: 10px !important;
+    padding-right: 8px !important;
+  }
+
+  .col-final {
+    display: none;
+    width: var(--final-width);
+    min-width: var(--final-width);
+    max-width: var(--final-width);
+    left: calc(var(--pos-width) + var(--team-width));
+  }
+
+  body.has-private .col-final {
+    display: table-cell;
+  }
+
+  .col-score {
+    width: var(--score-width);
+    min-width: var(--score-width);
+    max-width: var(--score-width);
+    left: calc(var(--pos-width) + var(--team-width) + var(--final-width));
+  }
+
+  .col-subs {
+    width: var(--subs-width);
+    min-width: var(--subs-width);
+    max-width: var(--subs-width);
+    left: calc(var(--pos-width) + var(--team-width) + var(--final-width) + var(--score-width));
+    border-right: 2px solid #35476e !important;
+  }
+
+  th.sticky-col {
+    position: sticky;
+    z-index: 5;
+  }
+
+  td.sticky-col {
+    position: sticky;
+    z-index: 2;
+    background: var(--surface);
+  }
+
+  /* Medal accent on Rank column */
+  td.col-pos {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    border-left: 3px solid transparent;
+  }
+  td.col-pos.medal-gold { border-left-color: var(--gold); color: var(--gold); }
+  td.col-pos.medal-silver { border-left-color: var(--silver); color: var(--silver); }
+  td.col-pos.medal-bronze { border-left-color: var(--bronze); color: var(--bronze); }
+
+  .pos-secondary {
+    color: var(--dim);
+    font-weight: 400;
+    font-size: 11px;
+    margin-left: 2px;
+  }
+
+  .team-name {
+    display: block;
+    color: var(--cyan);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: default;
+  }
+
+  .team-members-sub {
+    display: block;
+    color: #6b7a99;
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+
+  td.col-score, td.col-final {
+    color: var(--emerald);
+    font-weight: 700;
+    font-size: 13px;
+  }
+
+  td.col-subs {
+    color: #d7deed;
+    font-weight: 500;
+    font-size: 12.5px;
+  }
+
+  /* Date Cells */
+  .col-date {
+    width: var(--date-col-width);
+    min-width: var(--date-col-width);
+    max-width: var(--date-col-width);
+  }
+
+  td.score-cell {
+    background: var(--empty-cell);
+    color: #54627f;
+    font-size: 12px;
+    position: relative;
+  }
+
+  td.score-cell.has-data {
+    background: var(--active-cell);
+    cursor: default;
+  }
+
+  td.score-cell.has-data:hover {
+    background: var(--active-cell-hover);
+  }
+
+  .score-value {
+    display: block;
+    color: var(--emerald);
+    font-weight: 700;
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+
+  .score-value.unchanged {
+    color: #507a64;
+    font-weight: 400;
+  }
+
+  .time-value {
+    display: block;
+    color: #8f9bb3;
+    font-size: 10.5px;
+    line-height: 1.2;
+    margin-top: 2px;
+  }
+
+  .time-value.no-time {
+    color: #485e54;
+  }
+
+  .sub-badge {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    font-size: 9px;
+    font-weight: 600;
+    color: #6ee7b7;
+    opacity: 0.75;
+    line-height: 1;
+  }
+
+  .empty-state {
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  /* Floating Tooltip */
+  #tooltip {
+    position: fixed;
+    z-index: 100;
+    pointer-events: none;
+    display: none;
+    max-width: 320px;
+    background: #0b1324;
+    border: 1px solid #35507a;
+    border-radius: 8px;
+    padding: 9px 11px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text);
+  }
+
+  .tt-title {
+    color: var(--cyan);
+    font-weight: 700;
+    margin-bottom: 4px;
+    word-break: break-word;
+  }
+
+  .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: #c7d2e8;
+  }
+
+  .tt-label { color: var(--muted); }
+  .tt-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tt-val.green { color: var(--emerald); }
+  .tt-val.gold { color: var(--gold); }
+
+  .tt-events {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #22304f;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .tt-event {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+  }
+
+  .tt-note {
+    margin-top: 5px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Info / FAQ Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(8, 12, 24, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .modal-backdrop.open { display: flex; }
+
+  .modal-card {
+    background: var(--surface);
+    border: 1px solid #334873;
+    border-radius: 10px;
+    max-width: 560px;
+    width: 100%;
+    padding: 18px 20px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+    line-height: 1.55;
+    color: #dce4f5;
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .modal-head h2 {
+    font-size: 16px;
+    color: var(--cyan);
+  }
+
+  .modal-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 20px;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+  .modal-close:hover { color: var(--text); }
+
+  .modal-card h3 {
+    font-size: 13px;
+    color: var(--emerald);
+    margin-top: 10px;
+    margin-bottom: 3px;
+  }
+
+  .modal-card p {
+    font-size: 12.5px;
+    color: #b7c4dc;
+  }
+
+  .modal-card a {
+    color: var(--cyan);
+    text-decoration: none;
+  }
+  .modal-card a:hover { text-decoration: underline; }
+
+  /* Mobile */
+  @media (max-width: 640px) {
+    :root {
+      --pos-width: 40px;
+      --team-width: 112px;
+      --score-width: 54px;
+      --subs-width: 42px;
+      --date-col-width: 56px;
+      --row-height: 44px;
+    }
+    body.user-sorted { --pos-width: 64px; }
+    body { padding: 8px 8px 6px; gap: 6px; }
+    h1 { font-size: 16.5px; }
+    .search-wrap { width: 100%; }
+    .medals-bar { display: none; }
+    .team-members-sub { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top-header">
+  <div class="title-row">
+    <h1>Name That LLM Leaderboard History</h1>
+    <a class="comp-badge" href="https://www.kaggle.com/competitions/name-that-llm/leaderboard" target="_blank" rel="noopener">Kaggle LB ↗</a>
+    <button class="comp-badge" id="faqBtn" type="button" style="cursor:pointer;">How it works</button>
+  </div>
+</header>
+
+<section class="status-bar" aria-live="polite">
+  <div class="status-left">
+    <span class="live-dot loading" id="liveDot"></span>
+    <div>
+      <span class="status-text loading" id="statusText">Loading leaderboard history…</span>
+      <span class="status-sub" id="statusSub"></span>
+    </div>
+  </div>
+  <div class="medals-bar" id="medalsBar"></div>
+</section>
+
+<section class="controls-bar">
+  <div class="controls-left">
+    <div class="search-wrap">
+      <input
+        id="searchInput"
+        class="search-input"
+        type="search"
+        placeholder="Search team, @username, or ID  (/)"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button id="searchClear" class="search-clear" type="button" aria-label="Clear search">&times;</button>
+    </div>
+    <div class="pill-group" id="viewPills" role="group" aria-label="Filter teams">
+      <button class="pill" data-view="top100" type="button">Top 100</button>
+      <button class="pill active" data-view="top500" type="button">Top 500</button>
+      <button class="pill" data-view="gold" type="button">Gold</button>
+      <button class="pill" data-view="silver" type="button">Silver</button>
+      <button class="pill" data-view="bronze" type="button">Bronze</button>
+      <button class="pill" data-view="active24h" type="button">Active 24h</button>
+      <button class="pill" data-view="all" type="button">All</button>
+    </div>
+  </div>
+  <div class="controls-right">
+    <span class="row-count" id="rowCount"></span>
+    <button class="icon-btn" id="refreshBtn" type="button" title="Refresh now">Refresh</button>
+  </div>
+</section>
+
+<main class="grid-container" id="gridContainer">
+  <table id="lbTable">
+    <thead id="lbHead"></thead>
+    <tbody id="lbBody">
+      <tr><td class="empty-state" colspan="10">Fetching Name That LLM leaderboard…</td></tr>
+    </tbody>
+  </table>
+</main>
+
+<div id="tooltip" role="tooltip"></div>
+
+<div class="modal-backdrop" id="faqModal" role="dialog" aria-modal="true" aria-labelledby="faqTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="faqTitle">About Name That LLM Leaderboard History</h2>
+      <button class="modal-close" id="faqClose" type="button" aria-label="Close">&times;</button>
+    </div>
+    <p>
+      Inspired by Tong Hui Kang's historical leaderboards for
+      <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/discussion/709522" target="_blank" rel="noopener">ARC-AGI-2</a>
+      and AIMO3. An automated GitHub Actions workflow polls the Kaggle public leaderboard API on 1-minute bursts every 5 minutes and publishes daily score improvements and inferred submission runtimes to this static dashboard.
+    </p>
+    <h3>How are runtimes estimated?</h3>
+    <p>
+      Kaggle's leaderboard CSV exposes each team's <code>LastSubmissionDate</code> (the UTC start timestamp of their most recently scored submission), which updates once scoring finishes. Polling every minute measures <code>observed_utc − LastSubmissionDate</code>.
+    </p>
+    <h3>Why do some cells show "-" for score or runtime?</h3>
+    <p>
+      A dark-green cell means the team submitted that day. The score shows <code>-</code> if the submission did not beat their previous best public score. The runtime shows <code>-</code> for historical backfilled snapshots prior to live tracking, or when elapsed time exceeds the <strong>9h 30m</strong> cap (Name That LLM's 9h notebook limit + 30m Kaggle runtime obfuscation variance, e.g. during Kaggle queue buildup).
+    </p>
+    <h3>Tips</h3>
+    <p>
+      Hover any active green cell to see every submission observed that day (UTC start time, runtime, and score delta). Hover any team name to see member usernames and latest submission time. Press <code>/</code> to search across all ~8,800+ teams, or click <strong>#</strong>, <strong>Public</strong>, or <strong>Subs</strong> headers to re-sort.
+    </p>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Live data served from the single-commit `data` branch via GitHub's Fastly CDN (auto-gzipped, CORS *).
+  // When opened on localhost, falls back to local ./leaderboard.json unless ?api=... is passed.
+  const DEFAULT_API_URL = "https://raw.githubusercontent.com/shirvani-jr/name-that-llm-leaderboard/data/leaderboard.json";
+
+  const params = new URLSearchParams(window.location.search);
+  const isLocalHost = ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
+  const API_URL = params.get("api")
+    || (isLocalHost || DEFAULT_API_URL.startsWith("__") ? "./leaderboard.json" : DEFAULT_API_URL);
+
+  const state = {
+    data: null,
+    dates: [],
+    dayActiveCounts: {},
+    processed: new Map(), // teamId -> Map(date -> { s, showScore, delta, r, n, e, isBackfill })
+    lastUpdatedAt: null,
+    sortKey: "rank",     // "rank" | "public" | "private" | "subs"
+    sortDir: "asc",
+    view: params.get("view") || "top500",
+    query: params.get("q") || "",
+    refreshTimer: null,
+    loading: false,
+  };
+
+  const els = {
+    liveDot: document.getElementById("liveDot"),
+    statusText: document.getElementById("statusText"),
+    statusSub: document.getElementById("statusSub"),
+    medalsBar: document.getElementById("medalsBar"),
+    searchInput: document.getElementById("searchInput"),
+    searchClear: document.getElementById("searchClear"),
+    viewPills: document.getElementById("viewPills"),
+    rowCount: document.getElementById("rowCount"),
+    refreshBtn: document.getElementById("refreshBtn"),
+    lbHead: document.getElementById("lbHead"),
+    lbBody: document.getElementById("lbBody"),
+    tooltip: document.getElementById("tooltip"),
+    faqBtn: document.getElementById("faqBtn"),
+    faqModal: document.getElementById("faqModal"),
+    faqClose: document.getElementById("faqClose"),
+  };
+
+  // Restore initial search & view pill from URL query
+  if (state.query) {
+    els.searchInput.value = state.query;
+    els.searchClear.classList.add("visible");
+  }
+  syncViewPills();
+
+  function escHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatRuntime(mins) {
+    if (mins === null || mins === undefined || Number.isNaN(mins) || mins < 0) return "-";
+    const h = Math.floor(mins / 60);
+    const m = Math.round(mins % 60);
+    return `${h}h ${m}m`;
+  }
+
+  function formatRelative(utcStr) {
+    if (!utcStr) return "";
+    const iso = utcStr.includes("T") ? utcStr : utcStr.replace(" ", "T") + "Z";
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return utcStr;
+    const diffSec = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (diffSec < 60) return `${diffSec}s ago`;
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 48) return `${hrs}h ${mins % 60}m ago`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ago`;
+  }
+
+  function buildDateRange(startDateStr, endDateStr) {
+    const out = [];
+    const start = new Date(startDateStr + "T00:00:00Z");
+    const end = new Date(endDateStr + "T00:00:00Z");
+    for (let d = new Date(end); d >= start; d.setUTCDate(d.getUTCDate() - 1)) {
+      out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }
+
+  function preprocessData(data) {
+    const meta = data.meta || {};
+    const startDate = meta.start_date || "2026-10-14";
+    const updatedDay = (meta.updated_at || new Date().toISOString()).slice(0, 10);
+
+    // Find max date present in history or updated_at
+    let maxDate = updatedDay;
+    const history = data.history || {};
+    const dayCounts = {};
+
+    const processed = new Map();
+    for (const [tid, daysObj] of Object.entries(history)) {
+      const sortedDays = Object.keys(daysObj).sort();
+      const map = new Map();
+      let prevScore = null;
+
+      for (const day of sortedDays) {
+        if (day < startDate) continue;
+        if (day > maxDate) maxDate = day;
+        dayCounts[day] = (dayCounts[day] || 0) + 1;
+
+        const raw = daysObj[day];
+        const s = raw[0] || "";
+        const r = raw.length > 1 ? raw[1] : null;
+        const n = raw.length > 2 ? (raw[2] || 0) : 0;
+        const e = raw.length > 3 ? (raw[3] || []) : [];
+
+        const showScore = Boolean(s) && s !== prevScore;
+        let delta = null;
+        if (showScore && prevScore !== null) {
+          const dVal = parseFloat(s) - parseFloat(prevScore);
+          if (!Number.isNaN(dVal)) delta = dVal;
+        }
+        if (s) prevScore = s;
+
+        map.set(day, {
+          s,
+          showScore,
+          delta,
+          r,
+          n,
+          e,
+          isBackfill: r === null && n === 0 && e.length === 0,
+        });
+      }
+      processed.set(tid, map);
+    }
+
+    state.dates = buildDateRange(startDate, maxDate);
+    state.dayActiveCounts = dayCounts;
+    state.processed = processed;
+
+    document.body.classList.toggle("has-private", Boolean(meta.has_private));
+  }
+
+  function updateStatusBar() {
+    const meta = state.data?.meta || {};
+    const total = meta.team_count ?? (state.data?.positions?.length || 0);
+    const updatedIso = meta.updated_at;
+    const liveSince = meta.live_since;
+    const maxMin = meta.max_runtime_min || 570;
+
+    els.liveDot.className = "live-dot" + (meta.ended ? " ended" : "");
+    els.statusText.className = "status-text";
+
+    let updatedFmt = "";
+    if (updatedIso) {
+      const dt = new Date(updatedIso);
+      const hh = String(dt.getUTCHours()).padStart(2, "0");
+      const mm = String(dt.getUTCMinutes()).padStart(2, "0");
+      updatedFmt = `${hh}:${mm} UTC (${formatRelative(updatedIso)})`;
+    }
+
+    if (meta.ended) {
+      els.statusText.textContent = `Competition ended — ${total.toLocaleString()} teams.`;
+      els.statusSub.textContent = ` Times may vary by ±30m; >${formatRuntime(maxMin)} redacted.`;
+    } else {
+      els.statusText.textContent = `Live — ${total.toLocaleString()} teams · Updated ${updatedFmt || "just now"}, auto-refreshing every minute.`;
+      const liveDateLabel = liveSince ? liveSince.slice(0, 10) : "";
+      els.statusSub.textContent = liveDateLabel
+        ? ` Runtimes tracked since ${liveDateLabel} (±30m Kaggle variance; >${formatRuntime(maxMin)} redacted).`
+        : ` Times may vary by ±30m; >${formatRuntime(maxMin)} redacted.`;
+    }
+
+    // Medal cutoffs
+    const medals = meta.medal_lines || {};
+    const chips = [];
+    if (medals.gold) {
+      chips.push(`<span class="medal-chip"><span class="medal-dot gold"></span>Gold #${medals.gold.rank}: ${escHtml(medals.gold.score)}</span>`);
+    }
+    if (medals.silver) {
+      chips.push(`<span class="medal-chip"><span class="medal-dot silver"></span>Silver #${medals.silver.rank}: ${escHtml(medals.silver.score)}</span>`);
+    }
+    if (medals.bronze) {
+      chips.push(`<span class="medal-chip"><span class="medal-dot bronze"></span>Bronze #${medals.bronze.rank}: ${escHtml(medals.bronze.score)}</span>`);
+    }
+    els.medalsBar.innerHTML = chips.join("");
+  }
+
+  function renderHeader() {
+    const meta = state.data?.meta || {};
+    const liveSinceDay = (meta.live_since || "").slice(0, 10);
+    const sortArrow = (key) => {
+      if (state.sortKey !== key) return "";
+      return state.sortDir === "asc" ? " ▲" : " ▼";
+    };
+    const activeCls = (key) => (state.sortKey === key ? " sort-active" : "");
+
+    let html = "<tr>";
+    html += `<th class="sticky-col col-pos sortable${activeCls("rank")}" data-sort="rank">#${sortArrow("rank")}</th>`;
+    html += `<th class="sticky-col col-team">Team</th>`;
+    html += `<th class="sticky-col col-final final-header sortable${activeCls("private")}" data-sort="private">Private${sortArrow("private")}</th>`;
+    html += `<th class="sticky-col col-score sortable${activeCls("public")}" data-sort="public">Public${sortArrow("public")}</th>`;
+    html += `<th class="sticky-col col-subs sortable${activeCls("subs")}" data-sort="subs">Subs${sortArrow("subs")}</th>`;
+
+    for (const d of state.dates) {
+      const mmdd = d.slice(5);
+      const isLiveDay = liveSinceDay && d >= liveSinceDay;
+      const cnt = state.dayActiveCounts[d] || 0;
+      html += `<th class="col-date${isLiveDay ? " live-day" : ""}" data-day="${d}" title="${d} UTC · ${cnt.toLocaleString()} active teams">${mmdd}</th>`;
+    }
+    html += "</tr>";
+    els.lbHead.innerHTML = html;
+  }
+
+  function getFilteredAndSortedRows() {
+    const positions = state.data?.positions || [];
+    const meta = state.data?.meta || {};
+    const medals = meta.medal_lines || {};
+    const q = state.query.trim().toLowerCase();
+
+    let list;
+    if (q) {
+      // Searching ALWAYS searches across all 8,800+ teams regardless of Top-N pill
+      list = positions.filter((p) => {
+        const tid = p[0];
+        const name = (p[1] || "").toLowerCase();
+        const members = (p[5] || "").toLowerCase();
+        return name.includes(q) || members.includes(q) || tid === q;
+      });
+    } else {
+      switch (state.view) {
+        case "top100":
+          list = positions.slice(0, 100);
+          break;
+        case "top500":
+          list = positions.slice(0, 500);
+          break;
+        case "gold":
+          list = positions.slice(0, medals.gold?.rank || 25);
+          break;
+        case "silver":
+          list = positions.slice(0, medals.silver?.rank || 400);
+          break;
+        case "bronze":
+          list = positions.slice(0, medals.bronze?.rank || 800);
+          break;
+        case "active24h": {
+          const refMs = Date.parse(meta.updated_at || new Date().toISOString()) || Date.now();
+          const cutoffMs = refMs - 24 * 3600 * 1000;
+          list = positions.filter((p) => {
+            const ts = p[6];
+            if (!ts) return false;
+            const ms = Date.parse(ts.replace(" ", "T") + "Z");
+            return !Number.isNaN(ms) && ms >= cutoffMs;
+          });
+          break;
+        }
+        case "all":
+        default:
+          list = positions.slice();
+          break;
+      }
+    }
+
+    // Sort
+    const dir = state.sortDir === "asc" ? 1 : -1;
+    if (state.sortKey === "rank") {
+      list.sort((a, b) => (a[2] - b[2]) * dir);
+    } else if (state.sortKey === "public") {
+      list.sort((a, b) => {
+        const diff = (parseFloat(a[4]) || 0) - (parseFloat(b[4]) || 0);
+        return diff !== 0 ? diff * dir : a[2] - b[2];
+      });
+    } else if (state.sortKey === "private") {
+      list.sort((a, b) => {
+        const ra = a[7] ?? 1e9;
+        const rb = b[7] ?? 1e9;
+        return (ra - rb) * dir;
+      });
+    } else if (state.sortKey === "subs") {
+      list.sort((a, b) => {
+        const diff = (a[3] || 0) - (b[3] || 0);
+        return diff !== 0 ? diff * dir : a[2] - b[2];
+      });
+    }
+
+    return list;
+  }
+
+  function renderBody() {
+    if (!state.data) return;
+    const meta = state.data.meta || {};
+    const medals = meta.medal_lines || {};
+    const maxRuntimeMin = meta.max_runtime_min || 570;
+    const rows = getFilteredAndSortedRows();
+    const total = state.data.positions.length;
+
+    const isReordered = state.sortKey !== "rank" || state.sortDir !== "asc" || Boolean(state.query.trim()) || state.view === "active24h";
+    document.body.classList.toggle("user-sorted", isReordered);
+
+    els.rowCount.textContent = `Showing ${rows.length.toLocaleString()} of ${total.toLocaleString()}`;
+
+    if (rows.length === 0) {
+      els.lbBody.innerHTML = `<tr><td class="empty-state" colspan="${5 + state.dates.length}">No matching teams found.</td></tr>`;
+      return;
+    }
+
+    const goldCut = medals.gold?.rank || 0;
+    const silverCut = medals.silver?.rank || 0;
+    const bronzeCut = medals.bronze?.rank || 0;
+    const dates = state.dates;
+    const htmlParts = new Array(rows.length);
+
+    for (let i = 0; i < rows.length; i++) {
+      const p = rows[i];
+      const tid = p[0];
+      const teamName = p[1];
+      const lbRank = p[2];
+      const subs = p[3];
+      const pubScore = p[4];
+      const members = p[5] || "";
+      const privScore = p.length > 8 ? p[8] : null;
+
+      let medalCls = "";
+      if (goldCut && lbRank <= goldCut) medalCls = " medal-gold";
+      else if (silverCut && lbRank <= silverCut) medalCls = " medal-silver";
+      else if (bronzeCut && lbRank <= bronzeCut) medalCls = " medal-bronze";
+
+      const rankHtml = isReordered
+        ? `${i + 1}<span class="pos-secondary">(${lbRank})</span>`
+        : `${lbRank}`;
+
+      const teamHist = state.processed.get(tid);
+
+      let rowHtml = `<tr data-tid="${escHtml(tid)}">`;
+      rowHtml += `<td class="sticky-col col-pos${medalCls}">${rankHtml}</td>`;
+      rowHtml += `<td class="sticky-col col-team" data-tip="team">`
+        + `<span class="team-name">${escHtml(teamName)}</span>`
+        + (members ? `<span class="team-members-sub">${escHtml(members)}</span>` : "")
+        + `</td>`;
+      rowHtml += `<td class="sticky-col col-final">${privScore !== null && privScore !== undefined ? escHtml(privScore) : "-"}</td>`;
+      rowHtml += `<td class="sticky-col col-score">${escHtml(pubScore)}</td>`;
+      rowHtml += `<td class="sticky-col col-subs">${subs}</td>`;
+
+      for (let j = 0; j < dates.length; j++) {
+        const d = dates[j];
+        const cell = teamHist ? teamHist.get(d) : undefined;
+        if (!cell) {
+          rowHtml += `<td class="col-date score-cell">-</td>`;
+          continue;
+        }
+        const scoreDisp = cell.showScore ? escHtml(cell.s) : "-";
+        const scoreCls = cell.showScore ? "score-value" : "score-value unchanged";
+
+        let timeDisp = "-";
+        let timeCls = "time-value no-time";
+        if (cell.r !== null && cell.r !== undefined && cell.r <= maxRuntimeMin) {
+          timeDisp = formatRuntime(cell.r);
+          timeCls = "time-value";
+        }
+
+        const badge = cell.n >= 2 ? `<span class="sub-badge">×${cell.n}</span>` : "";
+        rowHtml += `<td class="col-date score-cell has-data" data-tip="cell" data-day="${d}">`
+          + badge
+          + `<span class="${scoreCls}">${scoreDisp}</span>`
+          + `<span class="${timeCls}">${timeDisp}</span>`
+          + `</td>`;
+      }
+      rowHtml += "</tr>";
+      htmlParts[i] = rowHtml;
+    }
+
+    els.lbBody.innerHTML = htmlParts.join("");
+  }
+
+  function renderAll() {
+    updateStatusBar();
+    renderHeader();
+    renderBody();
+  }
+
+  function syncViewPills() {
+    for (const btn of els.viewPills.querySelectorAll(".pill")) {
+      btn.classList.toggle("active", btn.dataset.view === state.view);
+    }
+  }
+
+  function syncUrl() {
+    const next = new URLSearchParams(window.location.search);
+    if (state.query.trim()) next.set("q", state.query.trim());
+    else next.delete("q");
+    if (state.view && state.view !== "top500") next.set("view", state.view);
+    else next.delete("view");
+    const qs = next.toString();
+    const newUrl = window.location.pathname + (qs ? "?" + qs : "");
+    window.history.replaceState(null, "", newUrl);
+  }
+
+  async function fetchLeaderboard(manual = false) {
+    if (state.loading) return;
+    state.loading = true;
+    if (manual || !state.data) {
+      els.liveDot.className = "live-dot loading";
+      if (!state.data) {
+        els.statusText.className = "status-text loading";
+        els.statusText.textContent = "Loading leaderboard history…";
+      }
+    }
+
+    try {
+      // Keep request a simple CORS GET (no custom headers) so CDNs like raw.githubusercontent.com
+      // never reject a CORS OPTIONS preflight; browsers handle HTTP ETag/304 natively.
+      const resp = await fetch(API_URL, { cache: "no-cache" });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+
+      const json = await resp.json();
+      const updatedAt = json?.meta?.updated_at || null;
+      if (state.data && updatedAt && updatedAt === state.lastUpdatedAt && !manual) {
+        updateStatusBar();
+        return;
+      }
+      state.lastUpdatedAt = updatedAt;
+      state.data = json;
+      preprocessData(json);
+      renderAll();
+    } catch (err) {
+      els.liveDot.className = "live-dot error";
+      els.statusText.className = "status-text error";
+      els.statusText.textContent = `Unable to reach leaderboard API (${err.message}). Retrying in 60s…`;
+      els.statusSub.textContent = "";
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  // Event listeners: sorting
+  els.lbHead.addEventListener("click", (ev) => {
+    const th = ev.target.closest("th.sortable");
+    if (!th) return;
+    const key = th.dataset.sort;
+    if (state.sortKey === key) {
+      state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+    } else {
+      state.sortKey = key;
+      state.sortDir = (key === "rank" || key === "private") ? "asc" : "desc";
+    }
+    renderHeader();
+    renderBody();
+  });
+
+  // Event listeners: view pills
+  els.viewPills.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".pill");
+    if (!btn) return;
+    state.view = btn.dataset.view;
+    // Clear active search if user clicks a filter preset
+    if (state.query) {
+      state.query = "";
+      els.searchInput.value = "";
+      els.searchClear.classList.remove("visible");
+    }
+    syncViewPills();
+    syncUrl();
+    renderBody();
+  });
+
+  // Event listeners: search with gentle debounce
+  let searchDebounce = null;
+  els.searchInput.addEventListener("input", () => {
+    state.query = els.searchInput.value;
+    els.searchClear.classList.toggle("visible", Boolean(state.query));
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      syncUrl();
+      renderBody();
+    }, 90);
+  });
+
+  els.searchClear.addEventListener("click", () => {
+    state.query = "";
+    els.searchInput.value = "";
+    els.searchClear.classList.remove("visible");
+    syncUrl();
+    renderBody();
+    els.searchInput.focus();
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "/" && document.activeElement !== els.searchInput && !els.faqModal.classList.contains("open")) {
+      ev.preventDefault();
+      els.searchInput.focus();
+      els.searchInput.select();
+    } else if (ev.key === "Escape") {
+      if (els.faqModal.classList.contains("open")) {
+        els.faqModal.classList.remove("open");
+      } else if (document.activeElement === els.searchInput && state.query) {
+        els.searchClear.click();
+      }
+    }
+  });
+
+  // Manual refresh & FAQ modal
+  els.refreshBtn.addEventListener("click", () => fetchLeaderboard(true));
+  els.faqBtn.addEventListener("click", () => els.faqModal.classList.add("open"));
+  els.faqClose.addEventListener("click", () => els.faqModal.classList.remove("open"));
+  els.faqModal.addEventListener("click", (ev) => {
+    if (ev.target === els.faqModal) els.faqModal.classList.remove("open");
+  });
+
+  // Delegated rich tooltip (single shared element for performance)
+  const teamById = () => {
+    if (!state.data) return new Map();
+    if (!state._teamMap || state._teamMapRef !== state.data) {
+      const m = new Map();
+      for (const p of state.data.positions) m.set(p[0], p);
+      state._teamMap = m;
+      state._teamMapRef = state.data;
+    }
+    return state._teamMap;
+  };
+
+  function positionTooltip(x, y) {
+    const tt = els.tooltip;
+    const pad = 14;
+    const rect = tt.getBoundingClientRect();
+    let left = x + pad;
+    let top = y + pad;
+    if (left + rect.width > window.innerWidth - 8) {
+      left = Math.max(8, x - rect.width - pad);
+    }
+    if (top + rect.height > window.innerHeight - 8) {
+      top = Math.max(8, y - rect.height - pad);
+    }
+    tt.style.left = left + "px";
+    tt.style.top = top + "px";
+  }
+
+  let activeTipTarget = null;
+
+  els.lbBody.addEventListener("mouseover", (ev) => {
+    const td = ev.target.closest("td[data-tip]");
+    if (!td) {
+      activeTipTarget = null;
+      els.tooltip.style.display = "none";
+      return;
+    }
+    if (td === activeTipTarget) return;
+    activeTipTarget = td;
+
+    const tr = td.closest("tr");
+    const tid = tr?.dataset.tid;
+    const p = teamById().get(tid);
+    if (!p) return;
+
+    const meta = state.data?.meta || {};
+    const maxMin = meta.max_runtime_min || 570;
+
+    if (td.dataset.tip === "team") {
+      const members = p[5] ? p[5].split(",").map((u) => "@" + u.trim()).join(", ") : "—";
+      const lastSub = p[6] ? `${p[6]} UTC (${formatRelative(p[6])})` : "—";
+      els.tooltip.innerHTML = `
+        <div class="tt-title">${escHtml(p[1])}</div>
+        <div class="tt-row"><span class="tt-label">Rank</span><span class="tt-val">#${p[2]}</span></div>
+        <div class="tt-row"><span class="tt-label">Public Score</span><span class="tt-val green">${escHtml(p[4])}</span></div>
+        <div class="tt-row"><span class="tt-label">Total Subs</span><span class="tt-val">${p[3]}</span></div>
+        <div class="tt-row"><span class="tt-label">Members</span><span class="tt-val">${escHtml(members)}</span></div>
+        <div class="tt-row"><span class="tt-label">Last Sub</span><span class="tt-val">${escHtml(lastSub)}</span></div>
+        <div class="tt-row"><span class="tt-label">Team ID</span><span class="tt-val">${escHtml(p[0])}</span></div>
+      `;
+    } else if (td.dataset.tip === "cell") {
+      const day = td.dataset.day;
+      const cell = state.processed.get(tid)?.get(day);
+      if (!cell) return;
+
+      let deltaStr = "";
+      if (cell.delta !== null) {
+        const sign = cell.delta >= 0 ? "+" : "";
+        deltaStr = ` (${sign}${cell.delta.toFixed(3)})`;
+      }
+
+      let html = `<div class="tt-title">${escHtml(p[1])} · ${escHtml(day)}</div>`;
+      html += `<div class="tt-row"><span class="tt-label">Best Public</span><span class="tt-val green">${escHtml(cell.s || "-")}${escHtml(deltaStr)}</span></div>`;
+
+      if (cell.e && cell.e.length > 0) {
+        html += `<div class="tt-events">`;
+        for (const evItem of cell.e) {
+          const [hhmm, rt, impScore] = evItem;
+          let rtText = "unknown";
+          if (rt !== null && rt !== undefined) {
+            rtText = rt <= maxMin
+              ? formatRuntime(rt)
+              : `redacted (${formatRuntime(rt)} > ${formatRuntime(maxMin)})`;
+          }
+          const scBadge = impScore
+            ? `<span class="tt-val green">→ ${escHtml(impScore)}</span>`
+            : `<span style="color:#6b7a99;">no new best</span>`;
+          html += `<div class="tt-event"><span>${escHtml(hhmm)} UTC · <strong>${escHtml(rtText)}</strong></span>${scBadge}</div>`;
+        }
+        html += `</div>`;
+      } else if (cell.isBackfill) {
+        html += `<div class="tt-note">From historical leaderboard snapshot (before live 1-min runtime tracking began).</div>`;
+      } else if (cell.r !== null && cell.r !== undefined) {
+        const rtLabel = cell.r <= maxMin
+          ? formatRuntime(cell.r)
+          : `redacted (${formatRuntime(cell.r)} > ${formatRuntime(maxMin)})`;
+        html += `<div class="tt-row"><span class="tt-label">Runtime</span><span class="tt-val">${escHtml(rtLabel)}</span></div>`;
+      }
+
+      els.tooltip.innerHTML = html;
+    }
+
+    els.tooltip.style.display = "block";
+    positionTooltip(ev.clientX, ev.clientY);
+  });
+
+  els.lbBody.addEventListener("mousemove", (ev) => {
+    if (activeTipTarget && els.tooltip.style.display === "block") {
+      positionTooltip(ev.clientX, ev.clientY);
+    }
+  });
+
+  els.lbBody.addEventListener("mouseleave", () => {
+    activeTipTarget = null;
+    els.tooltip.style.display = "none";
+  });
+
+  // Visibility-aware 60s auto-refresh (saves server traffic when tab is hidden)
+  function startAutoRefresh() {
+    clearInterval(state.refreshTimer);
+    state.refreshTimer = setInterval(() => {
+      if (!document.hidden) fetchLeaderboard(false);
+    }, 60_000);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      fetchLeaderboard(false);
+    }
+  });
+
+  // Boot
+  fetchLeaderboard(false);
+  startAutoRefresh();
+})();
+</script>
+</body>
+</html>
