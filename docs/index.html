@@ -1099,7 +1099,7 @@
           id="compareInput"
           class="search-input"
           type="search"
-          placeholder="+ Compare any team or @user…"
+          placeholder="+ Compare team or @user"
           autocomplete="off"
           spellcheck="false"
         />
@@ -1726,7 +1726,7 @@
     const wrapRect = els.chartCanvasWrap.getBoundingClientRect();
     const W = Math.max(340, Math.floor(wrapRect.width || 800));
     const H = Math.max(240, Math.floor(wrapRect.height || 460));
-    const pad = { top: 18, right: 64, bottom: 34, left: 52 };
+    const pad = { top: 18, right: 82, bottom: 34, left: 52 };
     const plotW = Math.max(100, W - pad.left - pad.right);
     const plotH = Math.max(80, H - pad.top - pad.bottom);
 
@@ -1768,7 +1768,7 @@
       return { ...s, visPoints: pts };
     });
 
-    // Include frontier & medal lines in Y range if enabled
+    // Include frontier upper bound & medal lines in Y range (clip early low frontier tail so Top-N race stays crisp)
     const frontierPts = [];
     if (state.chartShowFrontier) {
       for (const d of visDays) {
@@ -1776,7 +1776,6 @@
         if (f) {
           frontierPts.push({ day: d, score: f.score, teamName: f.teamName });
           if (f.score > yMax) yMax = f.score;
-          if (f.score < yMin) yMin = f.score;
         }
       }
     }
@@ -1802,7 +1801,7 @@
     const xOfDay = (d) => pad.left + ((dayIdx.get(d) ?? 0) / maxDayIdx) * plotW;
     const yOfScore = (sc) => pad.top + (1 - (sc - domainMin) / (domainMax - domainMin)) * plotH;
 
-    let svg = "";
+    let svg = `<defs><clipPath id="plotClip"><rect x="${pad.left}" y="${pad.top}" width="${plotW.toFixed(1)}" height="${plotH.toFixed(1)}"/></clipPath></defs>`;
 
     // Subtle horizontal grid & Y-axis labels
     svg += `<g class="chart-grid">`;
@@ -1812,12 +1811,19 @@
       svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8b95ad" font-size="11">${v.toFixed(3)}</text>`;
     }
 
-    // X-axis date ticks (~7–10 evenly spaced)
-    const tickCount = Math.min(visDays.length, Math.max(4, Math.floor(plotW / 78)));
+    // X-axis date ticks (guaranteed non-overlapping, always including first & last date)
+    const tickCount = Math.min(visDays.length, Math.max(4, Math.floor(plotW / 76)));
     const tickStep = Math.max(1, Math.floor((visDays.length - 1) / Math.max(1, tickCount - 1)));
-    const shownX = new Set();
-    for (let i = 0; i < visDays.length; i += tickStep) shownX.add(i);
-    shownX.add(visDays.length - 1);
+    const shownX = [];
+    for (let i = 0; i < visDays.length; i += tickStep) shownX.push(i);
+    const lastIdx = visDays.length - 1;
+    if (shownX[shownX.length - 1] !== lastIdx) {
+      if (shownX.length > 1 && (xOfDay(visDays[lastIdx]) - xOfDay(visDays[shownX[shownX.length - 1]])) < 46) {
+        shownX[shownX.length - 1] = lastIdx;
+      } else {
+        shownX.push(lastIdx);
+      }
+    }
     for (const i of shownX) {
       const d = visDays[i];
       const x = xOfDay(d);
@@ -1826,7 +1832,7 @@
     }
     svg += `</g>`;
 
-    // #1 Frontier subtle area envelope
+    // #1 Frontier subtle area envelope (clipped to plot area)
     if (state.chartShowFrontier && frontierPts.length >= 2) {
       let dPath = "";
       for (let i = 0; i < frontierPts.length; i++) {
@@ -1843,8 +1849,10 @@
       const firstX = xOfDay(frontierPts[0].day);
       const baseY = H - pad.bottom;
       const areaPath = `${dPath} L ${lastX.toFixed(1)} ${baseY.toFixed(1)} L ${firstX.toFixed(1)} ${baseY.toFixed(1)} Z`;
+      svg += `<g clip-path="url(#plotClip)">`;
       svg += `<path d="${areaPath}" fill="rgba(0, 217, 255, 0.05)"/>`;
       svg += `<path d="${dPath}" fill="none" stroke="rgba(0, 217, 255, 0.35)" stroke-width="1.5" stroke-dasharray="5,4"/>`;
+      svg += `</g>`;
     }
 
     // Current Gold / Silver / Bronze cutoff reference lines
