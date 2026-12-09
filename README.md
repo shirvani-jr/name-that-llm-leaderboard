@@ -9,7 +9,7 @@ A live historical Kaggle leaderboard with inferred submission runtimes for the *
 
 ## How It Works
 
-1. **Automated Poller (`.github/workflows/poll.yml` + `poll_loop.py`)**: A scheduled GitHub Actions workflow runs every 5 minutes, executing a 1-minute inner polling burst (4 ticks × 60s) against the Kaggle public leaderboard API and force-pushing a single-commit orphan `data` branch (zero git history bloat, zero GitHub Pages rebuild churn).
+1. **Reliable 1-Minute Polling (`cf_cron/` + `.github/workflows/poll.yml` + `poll_loop.py`)**: A lightweight Cloudflare Worker on the free tier (`*/4 * * * *`, <1ms CPU/run) triggers GitHub Actions `poll.yml` every 4 minutes via `workflow_dispatch`. Each run executes a **4 × 60s** polling burst against the Kaggle public leaderboard API and force-pushes a single-commit orphan `data` branch (zero git history bloat, zero GitHub Pages rebuild churn).
 2. **Runtime Inference (`tracker.py`)**: Kaggle's leaderboard CSV reports each team's `LastSubmissionDate` (the UTC timestamp when their most recently completed submission started). When a team's `LastSubmissionDate` advances during continuous live polling, elapsed time estimates how long the notebook took to score (using midpoint estimation across inter-run gaps >90s to halve worst-case cron jitter).
    - Runtimes above **9h 30m** (Name That LLM's 9-hour notebook limit + 30-minute Kaggle obfuscation variance) are redacted as `-` on the grid (raw duration is noted in the hover tooltip).
    - Gaps >30 minutes still update scores cleanly without fabricating inflated runtimes.

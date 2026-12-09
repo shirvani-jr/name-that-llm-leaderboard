@@ -1,0 +1,9 @@
+name = "name-that-llm-cf-cron"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["*/4 * * * *"]
+
+[vars]
+POLL_TICKS = "4"

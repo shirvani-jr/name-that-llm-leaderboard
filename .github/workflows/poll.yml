@@ -2,13 +2,14 @@ name: Poll Name That LLM Leaderboard
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # Low-frequency fallback; primary 4-minute trigger runs via cf_cron/ Cloudflare Worker
+    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       ticks:
         description: "Number of 1-minute polls in this run"
         required: false
-        default: "1"
+        default: "4"
 
 permissions:
   contents: write
