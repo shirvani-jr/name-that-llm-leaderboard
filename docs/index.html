@@ -112,6 +112,276 @@
     color: var(--cyan);
   }
 
+  /* Main View Switcher (matches arc3.huikang.dev top pill tabs) */
+  .tab-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #121b33;
+    border: 1px solid #243354;
+    border-radius: 999px;
+    padding: 3px;
+  }
+
+  .tab-pill {
+    background: transparent;
+    color: #9fb3c8;
+    border: none;
+    border-radius: 999px;
+    padding: 4px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+  }
+
+  .tab-pill:hover {
+    color: var(--text);
+  }
+
+  .tab-pill.active {
+    background: var(--cyan);
+    color: var(--header-bg);
+  }
+
+  .view-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .view-panel.hidden {
+    display: none !important;
+  }
+
+  /* Score Progression Chart Layout */
+  .chart-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+
+  .chart-controls-left, .chart-controls-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .compare-wrap {
+    position: relative;
+    width: 230px;
+    max-width: 100%;
+  }
+
+  .compare-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 60;
+    background: #0d182d;
+    border: 1px solid #35507a;
+    border-radius: 8px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+    max-height: 240px;
+    overflow-y: auto;
+    display: none;
+  }
+
+  .compare-dropdown.open { display: block; }
+
+  .compare-item {
+    padding: 6px 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    border-bottom: 1px solid #1a2844;
+  }
+
+  .compare-item:last-child { border-bottom: none; }
+  .compare-item:hover { background: #182a4a; }
+  .compare-item-name {
+    color: var(--cyan);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  .compare-item-meta {
+    color: var(--muted);
+    font-size: 11px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pinned-chips {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .pinned-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #142443;
+    border: 1px solid #35507a;
+    border-radius: 999px;
+    padding: 2px 8px 2px 7px;
+    font-size: 11px;
+    color: var(--text);
+  }
+
+  .pinned-chip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .pinned-chip button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 0 1px;
+  }
+  .pinned-chip button:hover { color: var(--danger); }
+
+  .chart-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    overflow: hidden;
+  }
+
+  .chart-canvas-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+  }
+
+  .chart-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    user-select: none;
+  }
+
+  .chart-legend {
+    width: 235px;
+    flex-shrink: 0;
+    border-left: 1px solid #243354;
+    padding-left: 10px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .chart-legend-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .chart-legend-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-right: 2px;
+  }
+
+  .chart-legend-list::-webkit-scrollbar { width: 6px; }
+  .chart-legend-list::-webkit-scrollbar-thumb { background: #2f4066; border-radius: 3px; }
+
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.12s, opacity 0.12s;
+    font-size: 12px;
+  }
+
+  .legend-row:hover { background: #1d2d52; }
+  .legend-row.focused { background: #21345e; outline: 1px solid var(--cyan); }
+  .legend-row.dimmed { opacity: 0.35; }
+
+  .legend-swatch {
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .legend-rank {
+    color: var(--muted);
+    font-size: 11px;
+    min-width: 24px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .legend-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .legend-score {
+    color: var(--emerald);
+    font-weight: 700;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chart-series {
+    transition: opacity 0.14s ease;
+  }
+
+  .chart-series.dimmed { opacity: 0.14; }
+  .chart-series.highlighted path { stroke-width: 3.2px; }
+
+  .chart-note {
+    font-size: 11px;
+    color: var(--muted);
+    padding-top: 6px;
+    border-top: 1px solid #243354;
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
   /* Status Banner (matches arc3.huikang.dev) */
   .status-bar {
     width: 100%;
@@ -739,6 +1009,9 @@
     .search-wrap { width: 100%; }
     .medals-bar { display: none; }
     .team-members-sub { display: none; }
+    .chart-shell { flex-direction: column; padding: 8px; }
+    .chart-legend { width: 100%; max-height: 155px; border-left: none; border-top: 1px solid #243354; padding-left: 0; padding-top: 8px; }
+    .compare-wrap { width: 100%; }
   }
 </style>
 </head>
@@ -747,6 +1020,10 @@
 <header class="top-header">
   <div class="title-row">
     <h1>Name That LLM Leaderboard History</h1>
+    <div class="tab-switcher" id="tabSwitcher" role="tablist" aria-label="View mode">
+      <button class="tab-pill active" data-tab="table" role="tab" aria-selected="true" type="button">Leaderboard Table</button>
+      <button class="tab-pill" data-tab="chart" role="tab" aria-selected="false" type="button">Score Progression</button>
+    </div>
     <a class="comp-badge" href="https://www.kaggle.com/competitions/name-that-llm/leaderboard" target="_blank" rel="noopener">Kaggle LB ↗</a>
     <button class="comp-badge" id="faqBtn" type="button" style="cursor:pointer;">How it works</button>
   </div>
@@ -763,43 +1040,96 @@
   <div class="medals-bar" id="medalsBar"></div>
 </section>
 
-<section class="controls-bar">
-  <div class="controls-left">
-    <div class="search-wrap">
-      <input
-        id="searchInput"
-        class="search-input"
-        type="search"
-        placeholder="Search team, @username, or ID  (/)"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <button id="searchClear" class="search-clear" type="button" aria-label="Clear search">&times;</button>
+<div class="view-panel" id="tablePanel">
+  <section class="controls-bar">
+    <div class="controls-left">
+      <div class="search-wrap">
+        <input
+          id="searchInput"
+          class="search-input"
+          type="search"
+          placeholder="Search team, @username, or ID  (/)"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="searchClear" class="search-clear" type="button" aria-label="Clear search">&times;</button>
+      </div>
+      <div class="pill-group" id="viewPills" role="group" aria-label="Filter teams">
+        <button class="pill" data-view="top100" type="button">Top 100</button>
+        <button class="pill active" data-view="top500" type="button">Top 500</button>
+        <button class="pill" data-view="gold" type="button">Gold</button>
+        <button class="pill" data-view="silver" type="button">Silver</button>
+        <button class="pill" data-view="bronze" type="button">Bronze</button>
+        <button class="pill" data-view="active24h" type="button">Active 24h</button>
+        <button class="pill" data-view="all" type="button">All</button>
+      </div>
     </div>
-    <div class="pill-group" id="viewPills" role="group" aria-label="Filter teams">
-      <button class="pill" data-view="top100" type="button">Top 100</button>
-      <button class="pill active" data-view="top500" type="button">Top 500</button>
-      <button class="pill" data-view="gold" type="button">Gold</button>
-      <button class="pill" data-view="silver" type="button">Silver</button>
-      <button class="pill" data-view="bronze" type="button">Bronze</button>
-      <button class="pill" data-view="active24h" type="button">Active 24h</button>
-      <button class="pill" data-view="all" type="button">All</button>
+    <div class="controls-right">
+      <span class="row-count" id="rowCount"></span>
+      <button class="icon-btn" id="refreshBtn" type="button" title="Refresh now">Refresh</button>
     </div>
-  </div>
-  <div class="controls-right">
-    <span class="row-count" id="rowCount"></span>
-    <button class="icon-btn" id="refreshBtn" type="button" title="Refresh now">Refresh</button>
-  </div>
-</section>
+  </section>
 
-<main class="grid-container" id="gridContainer">
-  <table id="lbTable">
-    <thead id="lbHead"></thead>
-    <tbody id="lbBody">
-      <tr><td class="empty-state" colspan="10">Fetching Name That LLM leaderboard…</td></tr>
-    </tbody>
-  </table>
-</main>
+  <main class="grid-container" id="gridContainer">
+    <table id="lbTable">
+      <thead id="lbHead"></thead>
+      <tbody id="lbBody">
+        <tr><td class="empty-state" colspan="10">Fetching Name That LLM leaderboard…</td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+
+<div class="view-panel hidden" id="chartPanel">
+  <section class="chart-controls">
+    <div class="chart-controls-left">
+      <div class="pill-group" id="chartTopPills" role="group" aria-label="Top teams count">
+        <button class="pill" data-top="5" type="button">Top 5</button>
+        <button class="pill active" data-top="10" type="button">Top 10</button>
+        <button class="pill" data-top="15" type="button">Top 15</button>
+      </div>
+      <div class="pill-group" id="chartRangePills" role="group" aria-label="Date range">
+        <button class="pill active" data-range="all" type="button">All</button>
+        <button class="pill" data-range="30" type="button">30d</button>
+        <button class="pill" data-range="14" type="button">14d</button>
+        <button class="pill" data-range="7" type="button">7d</button>
+      </div>
+      <div class="compare-wrap">
+        <input
+          id="compareInput"
+          class="search-input"
+          type="search"
+          placeholder="+ Compare any team or @user…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="compare-dropdown" id="compareDropdown"></div>
+      </div>
+      <div class="pinned-chips" id="pinnedChips"></div>
+    </div>
+    <div class="chart-controls-right">
+      <button class="pill active" id="toggleMedalsBtn" type="button">Medal Lines</button>
+      <button class="pill active" id="toggleFrontierBtn" type="button">#1 Frontier</button>
+      <button class="pill active" id="toggleStepBtn" type="button">Step Curve</button>
+    </div>
+  </section>
+
+  <div class="chart-shell">
+    <div class="chart-canvas-wrap" id="chartCanvasWrap">
+      <svg class="chart-svg" id="chartSvg" role="img" aria-label="Top teams public score progression over time"></svg>
+    </div>
+    <aside class="chart-legend">
+      <div class="chart-legend-title">
+        <span>Plotted Teams</span>
+        <span style="font-weight:400;text-transform:none;font-size:10.5px;">hover / click</span>
+      </div>
+      <div class="chart-legend-list" id="chartLegendList"></div>
+      <div class="chart-note">
+        Step curves show each team's recorded public best over time. Dashed lines mark current Gold, Silver &amp; Bronze cutoffs.
+      </div>
+    </aside>
+  </div>
+</div>
 
 <div id="tooltip" role="tooltip"></div>
 
@@ -840,21 +1170,42 @@
   const API_URL = params.get("api")
     || (isLocalHost || DEFAULT_API_URL.startsWith("__") ? "./leaderboard.json" : DEFAULT_API_URL);
 
+  const CHART_COLORS = [
+    "#00d9ff", "#10b981", "#fbbf24", "#a78bfa", "#fb7185",
+    "#38bdf8", "#fb923c", "#a3e635", "#f472b6", "#2dd4bf",
+    "#818cf8", "#facc15", "#f87171", "#34d399", "#c084fc",
+    "#60a5fa", "#fde047", "#4ade80", "#e879f9", "#22d3ee",
+  ];
+
   const state = {
     data: null,
     dates: [],
+    datesAsc: [],
+    frontierByDay: new Map(), // date -> { score, teamName }
     dayActiveCounts: {},
     processed: new Map(), // teamId -> Map(date -> { s, showScore, delta, r, n, e, isBackfill })
     lastUpdatedAt: null,
+    tab: params.get("tab") === "chart" ? "chart" : "table",
     sortKey: "rank",     // "rank" | "public" | "private" | "subs"
     sortDir: "asc",
     view: params.get("view") || "top500",
     query: params.get("q") || "",
+    chartTopN: 10,
+    chartRange: "all",   // "all" | "30" | "14" | "7"
+    chartShowMedals: true,
+    chartShowFrontier: true,
+    chartStep: true,
+    chartPinnedIds: [],  // extra teamIds user added via "+ Compare"
+    chartFocusTid: null, // clicked teamId in legend
+    chartHoverTid: null, // hovered teamId in legend
     refreshTimer: null,
     loading: false,
   };
 
   const els = {
+    tabSwitcher: document.getElementById("tabSwitcher"),
+    tablePanel: document.getElementById("tablePanel"),
+    chartPanel: document.getElementById("chartPanel"),
     liveDot: document.getElementById("liveDot"),
     statusText: document.getElementById("statusText"),
     statusSub: document.getElementById("statusSub"),
@@ -870,14 +1221,26 @@
     faqBtn: document.getElementById("faqBtn"),
     faqModal: document.getElementById("faqModal"),
     faqClose: document.getElementById("faqClose"),
+    chartTopPills: document.getElementById("chartTopPills"),
+    chartRangePills: document.getElementById("chartRangePills"),
+    compareInput: document.getElementById("compareInput"),
+    compareDropdown: document.getElementById("compareDropdown"),
+    pinnedChips: document.getElementById("pinnedChips"),
+    toggleMedalsBtn: document.getElementById("toggleMedalsBtn"),
+    toggleFrontierBtn: document.getElementById("toggleFrontierBtn"),
+    toggleStepBtn: document.getElementById("toggleStepBtn"),
+    chartCanvasWrap: document.getElementById("chartCanvasWrap"),
+    chartSvg: document.getElementById("chartSvg"),
+    chartLegendList: document.getElementById("chartLegendList"),
   };
 
-  // Restore initial search & view pill from URL query
+  // Restore initial search, view pill, and tab from URL query
   if (state.query) {
     els.searchInput.value = state.query;
     els.searchClear.classList.add("visible");
   }
   syncViewPills();
+  syncTabUI();
 
   function escHtml(str) {
     return String(str ?? "")
@@ -968,8 +1331,34 @@
     }
 
     state.dates = buildDateRange(startDate, maxDate);
+    state.datesAsc = state.dates.slice().reverse();
     state.dayActiveCounts = dayCounts;
     state.processed = processed;
+
+    // Precompute overall #1 leaderboard frontier across ALL teams for each date
+    const nameById = new Map();
+    for (const p of (data.positions || [])) nameById.set(p[0], p[1]);
+    const dayBest = new Map();
+    for (const [tid, map] of processed.entries()) {
+      for (const [day, cell] of map.entries()) {
+        const val = parseFloat(cell.s);
+        if (Number.isNaN(val)) continue;
+        const cur = dayBest.get(day);
+        if (!cur || val > cur.score) {
+          dayBest.set(day, { score: val, teamName: nameById.get(tid) || tid });
+        }
+      }
+    }
+    const frontier = new Map();
+    let runMax = null;
+    for (const day of state.datesAsc) {
+      const b = dayBest.get(day);
+      if (b && (!runMax || b.score > runMax.score)) {
+        runMax = { score: b.score, teamName: b.teamName };
+      }
+      if (runMax) frontier.set(day, runMax);
+    }
+    state.frontierByDay = frontier;
 
     document.body.classList.toggle("has-private", Boolean(meta.has_private));
   }
@@ -1209,6 +1598,19 @@
     updateStatusBar();
     renderHeader();
     renderBody();
+    if (state.tab === "chart") renderChart();
+  }
+
+  function syncTabUI() {
+    const isChart = state.tab === "chart";
+    els.tablePanel.classList.toggle("hidden", isChart);
+    els.chartPanel.classList.toggle("hidden", !isChart);
+    for (const btn of els.tabSwitcher.querySelectorAll(".tab-pill")) {
+      const active = btn.dataset.tab === state.tab;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    els.tooltip.style.display = "none";
   }
 
   function syncViewPills() {
@@ -1219,6 +1621,8 @@
 
   function syncUrl() {
     const next = new URLSearchParams(window.location.search);
+    if (state.tab === "chart") next.set("tab", "chart");
+    else next.delete("tab");
     if (state.query.trim()) next.set("q", state.query.trim());
     else next.delete("q");
     if (state.view && state.view !== "top500") next.set("view", state.view);
@@ -1226,6 +1630,529 @@
     const qs = next.toString();
     const newUrl = window.location.pathname + (qs ? "?" + qs : "");
     window.history.replaceState(null, "", newUrl);
+  }
+
+  /* ==================== SCORE PROGRESSION CHART ==================== */
+  function getChartSeries() {
+    if (!state.data) return [];
+    const positions = state.data.positions || [];
+    const tMap = teamById();
+    const chosen = [];
+    const seen = new Set();
+
+    for (let i = 0; i < Math.min(state.chartTopN, positions.length); i++) {
+      chosen.push(positions[i]);
+      seen.add(positions[i][0]);
+    }
+    for (const tid of state.chartPinnedIds) {
+      if (!seen.has(tid) && tMap.has(tid)) {
+        chosen.push(tMap.get(tid));
+        seen.add(tid);
+      }
+    }
+
+    return chosen.map((p, idx) => {
+      const tid = p[0];
+      const map = state.processed.get(tid);
+      const points = [];
+      if (map) {
+        let best = -Infinity;
+        for (const [day, cell] of map.entries()) {
+          const val = parseFloat(cell.s);
+          if (Number.isNaN(val)) continue;
+          if (val > best) {
+            best = val;
+            points.push({ day, score: val, scoreStr: cell.s, delta: cell.delta, r: cell.r, isImproved: true });
+          } else if (points.length === 0) {
+            points.push({ day, score: val, scoreStr: cell.s, delta: null, r: cell.r, isImproved: true });
+          }
+        }
+      }
+      // Always ensure latest public score appears if history was empty
+      const curVal = parseFloat(p[4]);
+      if (points.length === 0 && !Number.isNaN(curVal) && state.datesAsc.length > 0) {
+        const lastDay = (p[6] || "").slice(0, 10) || state.datesAsc[state.datesAsc.length - 1];
+        points.push({ day: lastDay, score: curVal, scoreStr: p[4], delta: null, r: null, isImproved: true });
+      }
+      return {
+        tid,
+        name: p[1],
+        rank: p[2],
+        score: p[4],
+        members: p[5] || "",
+        color: CHART_COLORS[idx % CHART_COLORS.length],
+        pinned: state.chartPinnedIds.includes(tid),
+        points,
+      };
+    });
+  }
+
+  function renderPinnedChips() {
+    const tMap = teamById();
+    const series = getChartSeries();
+    const colorByTid = new Map(series.map((s) => [s.tid, s.color]));
+    els.pinnedChips.innerHTML = state.chartPinnedIds
+      .filter((tid) => tMap.has(tid))
+      .map((tid) => {
+        const p = tMap.get(tid);
+        const col = colorByTid.get(tid) || "#00d9ff";
+        return `<span class="pinned-chip">`
+          + `<span class="pinned-chip-dot" style="background:${col}"></span>`
+          + `<span>#${p[2]} ${escHtml(p[1])}</span>`
+          + `<button type="button" data-unpin="${escHtml(tid)}" aria-label="Remove">&times;</button>`
+          + `</span>`;
+      })
+      .join("");
+  }
+
+  function updateLegendHighlight() {
+    const activeTid = state.chartHoverTid || state.chartFocusTid;
+    for (const g of els.chartSvg.querySelectorAll("g.chart-series")) {
+      const tid = g.dataset.tid;
+      g.classList.toggle("dimmed", Boolean(activeTid && tid !== activeTid));
+      g.classList.toggle("highlighted", Boolean(activeTid && tid === activeTid));
+    }
+    for (const row of els.chartLegendList.querySelectorAll(".legend-row")) {
+      const tid = row.dataset.tid;
+      row.classList.toggle("dimmed", Boolean(activeTid && tid !== activeTid));
+      row.classList.toggle("focused", Boolean(state.chartFocusTid && tid === state.chartFocusTid));
+    }
+  }
+
+  function renderChart() {
+    if (!state.data || state.datesAsc.length === 0) return;
+    renderPinnedChips();
+
+    const wrapRect = els.chartCanvasWrap.getBoundingClientRect();
+    const W = Math.max(340, Math.floor(wrapRect.width || 800));
+    const H = Math.max(240, Math.floor(wrapRect.height || 460));
+    const pad = { top: 18, right: 64, bottom: 34, left: 52 };
+    const plotW = Math.max(100, W - pad.left - pad.right);
+    const plotH = Math.max(80, H - pad.top - pad.bottom);
+
+    const allDays = state.datesAsc;
+    let visDays = allDays;
+    if (state.chartRange !== "all") {
+      const nDays = parseInt(state.chartRange, 10);
+      if (!Number.isNaN(nDays) && nDays < allDays.length) {
+        visDays = allDays.slice(allDays.length - nDays);
+      }
+    }
+    const dayIdx = new Map(visDays.map((d, i) => [d, i]));
+    const firstVisDay = visDays[0];
+    const lastVisDay = visDays[visDays.length - 1];
+    const maxDayIdx = Math.max(1, visDays.length - 1);
+
+    const series = getChartSeries();
+    const medals = state.data.meta?.medal_lines || {};
+
+    // Compute each series' visible trajectory (carrying forward last pre-window score so curves start cleanly at left edge)
+    let yMin = Infinity;
+    let yMax = -Infinity;
+    const plotted = series.map((s) => {
+      let prePoint = null;
+      const inWin = [];
+      for (const pt of s.points) {
+        if (pt.day < firstVisDay) prePoint = pt;
+        else if (pt.day <= lastVisDay) inWin.push(pt);
+      }
+      const pts = [];
+      if (prePoint) {
+        pts.push({ day: firstVisDay, score: prePoint.score, scoreStr: prePoint.scoreStr, delta: null, r: null, carried: true });
+      }
+      for (const pt of inWin) pts.push(pt);
+      for (const pt of pts) {
+        if (pt.score < yMin) yMin = pt.score;
+        if (pt.score > yMax) yMax = pt.score;
+      }
+      return { ...s, visPoints: pts };
+    });
+
+    // Include frontier & medal lines in Y range if enabled
+    const frontierPts = [];
+    if (state.chartShowFrontier) {
+      for (const d of visDays) {
+        const f = state.frontierByDay.get(d);
+        if (f) {
+          frontierPts.push({ day: d, score: f.score, teamName: f.teamName });
+          if (f.score > yMax) yMax = f.score;
+          if (f.score < yMin) yMin = f.score;
+        }
+      }
+    }
+    if (state.chartShowMedals) {
+      for (const k of ["gold", "silver", "bronze"]) {
+        const sc = parseFloat(medals[k]?.score);
+        if (!Number.isNaN(sc)) {
+          if (sc > yMax) yMax = sc;
+          if (sc < yMin && state.chartRange === "all") yMin = Math.min(yMin, sc);
+        }
+      }
+    }
+    if (!Number.isFinite(yMin) || !Number.isFinite(yMax) || yMin === yMax) {
+      yMin = 0.55;
+      yMax = 0.85;
+    }
+
+    const span = Math.max(0.02, yMax - yMin);
+    const stepTick = span <= 0.08 ? 0.01 : span <= 0.18 ? 0.02 : 0.05;
+    const domainMin = Math.floor((yMin - span * 0.06) / stepTick) * stepTick;
+    const domainMax = Math.ceil((yMax + span * 0.06) / stepTick) * stepTick;
+
+    const xOfDay = (d) => pad.left + ((dayIdx.get(d) ?? 0) / maxDayIdx) * plotW;
+    const yOfScore = (sc) => pad.top + (1 - (sc - domainMin) / (domainMax - domainMin)) * plotH;
+
+    let svg = "";
+
+    // Subtle horizontal grid & Y-axis labels
+    svg += `<g class="chart-grid">`;
+    for (let v = domainMin; v <= domainMax + 1e-9; v += stepTick) {
+      const y = yOfScore(v);
+      svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${(W - pad.right).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#243354" stroke-dasharray="3,4" stroke-width="1"/>`;
+      svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8b95ad" font-size="11">${v.toFixed(3)}</text>`;
+    }
+
+    // X-axis date ticks (~7–10 evenly spaced)
+    const tickCount = Math.min(visDays.length, Math.max(4, Math.floor(plotW / 78)));
+    const tickStep = Math.max(1, Math.floor((visDays.length - 1) / Math.max(1, tickCount - 1)));
+    const shownX = new Set();
+    for (let i = 0; i < visDays.length; i += tickStep) shownX.add(i);
+    shownX.add(visDays.length - 1);
+    for (const i of shownX) {
+      const d = visDays[i];
+      const x = xOfDay(d);
+      svg += `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${(H - pad.bottom).toFixed(1)}" stroke="#1e2b48" stroke-width="1"/>`;
+      svg += `<text x="${x.toFixed(1)}" y="${(H - pad.bottom + 18).toFixed(1)}" text-anchor="middle" fill="#8b95ad" font-size="11">${d.slice(5)}</text>`;
+    }
+    svg += `</g>`;
+
+    // #1 Frontier subtle area envelope
+    if (state.chartShowFrontier && frontierPts.length >= 2) {
+      let dPath = "";
+      for (let i = 0; i < frontierPts.length; i++) {
+        const x = xOfDay(frontierPts[i].day);
+        const y = yOfScore(frontierPts[i].score);
+        if (i === 0) {
+          dPath += `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+        } else {
+          const prevY = yOfScore(frontierPts[i - 1].score);
+          dPath += ` L ${x.toFixed(1)} ${prevY.toFixed(1)} L ${x.toFixed(1)} ${y.toFixed(1)}`;
+        }
+      }
+      const lastX = xOfDay(frontierPts[frontierPts.length - 1].day);
+      const firstX = xOfDay(frontierPts[0].day);
+      const baseY = H - pad.bottom;
+      const areaPath = `${dPath} L ${lastX.toFixed(1)} ${baseY.toFixed(1)} L ${firstX.toFixed(1)} ${baseY.toFixed(1)} Z`;
+      svg += `<path d="${areaPath}" fill="rgba(0, 217, 255, 0.05)"/>`;
+      svg += `<path d="${dPath}" fill="none" stroke="rgba(0, 217, 255, 0.35)" stroke-width="1.5" stroke-dasharray="5,4"/>`;
+    }
+
+    // Current Gold / Silver / Bronze cutoff reference lines
+    if (state.chartShowMedals) {
+      const medalDefs = [
+        { key: "gold", label: "Gold", color: "#fbbf24" },
+        { key: "silver", label: "Silver", color: "#cbd5e1" },
+        { key: "bronze", label: "Bronze", color: "#d97706" },
+      ];
+      let lastLabelY = -999;
+      for (const m of medalDefs) {
+        const sc = parseFloat(medals[m.key]?.score);
+        if (Number.isNaN(sc) || sc < domainMin || sc > domainMax) continue;
+        const y = yOfScore(sc);
+        svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${(W - pad.right).toFixed(1)}" y2="${y.toFixed(1)}" stroke="${m.color}" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="4,4"/>`;
+        let ly = y + 3.5;
+        if (Math.abs(ly - lastLabelY) < 12) ly = lastLabelY + 12;
+        lastLabelY = ly;
+        svg += `<text x="${(W - pad.right + 6).toFixed(1)}" y="${ly.toFixed(1)}" fill="${m.color}" font-size="10.5" font-weight="600">${m.label} ${sc.toFixed(3)}</text>`;
+      }
+    }
+
+    // Team curves
+    const rightEdgeX = xOfDay(lastVisDay);
+    for (const s of plotted) {
+      if (s.visPoints.length === 0) continue;
+      let pathD = "";
+      for (let i = 0; i < s.visPoints.length; i++) {
+        const pt = s.visPoints[i];
+        const x = xOfDay(pt.day);
+        const y = yOfScore(pt.score);
+        if (i === 0) {
+          pathD += `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+        } else if (state.chartStep) {
+          const prevY = yOfScore(s.visPoints[i - 1].score);
+          pathD += ` L ${x.toFixed(1)} ${prevY.toFixed(1)} L ${x.toFixed(1)} ${y.toFixed(1)}`;
+        } else {
+          pathD += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
+        }
+      }
+      // Extend step line horizontally to the latest date so current standing is clear
+      const lastPt = s.visPoints[s.visPoints.length - 1];
+      if (lastPt.day < lastVisDay) {
+        const ly = yOfScore(lastPt.score);
+        pathD += ` L ${rightEdgeX.toFixed(1)} ${ly.toFixed(1)}`;
+      }
+
+      svg += `<g class="chart-series" data-tid="${escHtml(s.tid)}">`;
+      svg += `<path d="${pathD}" fill="none" stroke="${s.color}" stroke-width="${s.pinned ? 2.6 : 2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      for (const pt of s.visPoints) {
+        if (pt.carried) continue;
+        const x = xOfDay(pt.day);
+        const y = yOfScore(pt.score);
+        const hasRt = pt.r !== null && pt.r !== undefined && pt.r <= (state.data.meta?.max_runtime_min || 570);
+        svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${hasRt ? 4.2 : 3}" fill="${hasRt ? s.color : "#16213e"}" stroke="${s.color}" stroke-width="1.8"/>`;
+      }
+      svg += `</g>`;
+    }
+
+    // Hover crosshair group + invisible hit rect
+    svg += `<g id="chartCrosshair" style="display:none;">`
+      + `<line id="chartCrossLine" x1="0" y1="${pad.top}" x2="0" y2="${(H - pad.bottom).toFixed(1)}" stroke="#00d9ff" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="3,3"/>`
+      + `<g id="chartCrossDots"></g>`
+      + `</g>`;
+    svg += `<rect id="chartHitArea" x="${pad.left}" y="${pad.top}" width="${plotW.toFixed(1)}" height="${plotH.toFixed(1)}" fill="transparent" style="cursor:crosshair;"/>`;
+
+    els.chartSvg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    els.chartSvg.innerHTML = svg;
+
+    // Store geometry for fast mousemove hover without re-rendering SVG
+    state._chartGeom = { pad, plotW, plotH, visDays, maxDayIdx, plotted, xOfDay, yOfScore };
+
+    // Legend sidebar
+    els.chartLegendList.innerHTML = plotted.map((s) => `
+      <div class="legend-row" data-tid="${escHtml(s.tid)}">
+        <span class="legend-swatch" style="background:${s.color}"></span>
+        <span class="legend-rank">#${s.rank}</span>
+        <span class="legend-name" title="${escHtml(s.name)}">${escHtml(s.name)}</span>
+        <span class="legend-score">${escHtml(s.score)}</span>
+      </div>
+    `).join("");
+
+    updateLegendHighlight();
+  }
+
+  // Chart crosshair mouse tracking
+  els.chartSvg.addEventListener("mousemove", (ev) => {
+    const geom = state._chartGeom;
+    if (!geom || state.tab !== "chart") return;
+    const rect = els.chartSvg.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    if (mx < geom.pad.left || mx > geom.pad.left + geom.plotW || my < geom.pad.top || my > geom.pad.top + geom.plotH) {
+      const ch = document.getElementById("chartCrosshair");
+      if (ch) ch.style.display = "none";
+      els.tooltip.style.display = "none";
+      return;
+    }
+
+    const ratio = (mx - geom.pad.left) / geom.plotW;
+    const idx = Math.max(0, Math.min(geom.visDays.length - 1, Math.round(ratio * geom.maxDayIdx)));
+    const day = geom.visDays[idx];
+    const cx = geom.xOfDay(day);
+
+    const ch = document.getElementById("chartCrosshair");
+    const line = document.getElementById("chartCrossLine");
+    const dots = document.getElementById("chartCrossDots");
+    if (ch && line && dots) {
+      ch.style.display = "";
+      line.setAttribute("x1", cx.toFixed(1));
+      line.setAttribute("x2", cx.toFixed(1));
+    }
+
+    const maxMin = state.data?.meta?.max_runtime_min || 570;
+    const rowsAtDay = [];
+    let dotsHtml = "";
+    const activeFocus = state.chartHoverTid || state.chartFocusTid;
+
+    for (const s of geom.plotted) {
+      if (activeFocus && s.tid !== activeFocus) continue;
+      // Find latest recorded score <= day
+      let bestPt = null;
+      let exactCell = state.processed.get(s.tid)?.get(day) || null;
+      for (const pt of s.points) {
+        if (pt.day <= day) bestPt = pt;
+        else break;
+      }
+      if (!bestPt) continue;
+      const cy = geom.yOfScore(bestPt.score);
+      dotsHtml += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="${s.color}" stroke="#0b1324" stroke-width="1.5"/>`;
+      rowsAtDay.push({
+        color: s.color,
+        name: s.name,
+        rank: s.rank,
+        score: bestPt.score,
+        scoreStr: bestPt.scoreStr,
+        improvedToday: bestPt.day === day && !bestPt.carried,
+        delta: bestPt.day === day ? bestPt.delta : null,
+        rt: exactCell && exactCell.r !== null && exactCell.r !== undefined && exactCell.r <= maxMin ? exactCell.r : null,
+      });
+    }
+    if (dots) dots.innerHTML = dotsHtml;
+
+    rowsAtDay.sort((a, b) => b.score - a.score || a.rank - b.rank);
+    const frontier = state.frontierByDay.get(day);
+
+    let html = `<div class="tt-title">${escHtml(day)} UTC</div>`;
+    if (frontier && state.chartShowFrontier) {
+      html += `<div class="tt-row" style="margin-bottom:4px;"><span class="tt-label">#1 Frontier</span><span class="tt-val gold">${frontier.score.toFixed(3)} · ${escHtml(frontier.teamName)}</span></div>`;
+    }
+    if (rowsAtDay.length === 0) {
+      html += `<div class="tt-note">No plotted teams had submitted by this date.</div>`;
+    } else {
+      html += `<div class="tt-events">`;
+      for (const r of rowsAtDay.slice(0, 12)) {
+        const deltaBadge = r.improvedToday && r.delta !== null
+          ? ` <span style="color:#10b981;">(+${r.delta.toFixed(3)})</span>`
+          : r.improvedToday ? ` <span style="color:#00d9ff;">★</span>` : "";
+        const rtBadge = r.rt !== null ? ` <span style="color:#8b95ad;">${formatRuntime(r.rt)}</span>` : "";
+        html += `<div class="tt-event">`
+          + `<span style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;">`
+          + `<span style="width:7px;height:7px;border-radius:50%;background:${r.color};flex-shrink:0;"></span>`
+          + `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;">${escHtml(r.name)}</span>`
+          + `</span>`
+          + `<span style="flex-shrink:0;"><strong>${escHtml(r.scoreStr)}</strong>${deltaBadge}${rtBadge}</span>`
+          + `</div>`;
+      }
+      if (rowsAtDay.length > 12) {
+        html += `<div class="tt-note">+${rowsAtDay.length - 12} more teams…</div>`;
+      }
+      html += `</div>`;
+    }
+
+    els.tooltip.innerHTML = html;
+    els.tooltip.style.display = "block";
+    positionTooltip(ev.clientX, ev.clientY);
+  });
+
+  els.chartSvg.addEventListener("mouseleave", () => {
+    const ch = document.getElementById("chartCrosshair");
+    if (ch) ch.style.display = "none";
+    els.tooltip.style.display = "none";
+  });
+
+  // Tab switcher
+  els.tabSwitcher.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".tab-pill");
+    if (!btn || btn.dataset.tab === state.tab) return;
+    state.tab = btn.dataset.tab;
+    syncTabUI();
+    syncUrl();
+    if (state.tab === "chart") renderChart();
+  });
+
+  // Chart controls listeners
+  els.chartTopPills.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".pill");
+    if (!btn) return;
+    state.chartTopN = parseInt(btn.dataset.top, 10) || 10;
+    for (const b of els.chartTopPills.querySelectorAll(".pill")) b.classList.toggle("active", b === btn);
+    renderChart();
+  });
+
+  els.chartRangePills.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".pill");
+    if (!btn) return;
+    state.chartRange = btn.dataset.range;
+    for (const b of els.chartRangePills.querySelectorAll(".pill")) b.classList.toggle("active", b === btn);
+    renderChart();
+  });
+
+  els.toggleMedalsBtn.addEventListener("click", () => {
+    state.chartShowMedals = !state.chartShowMedals;
+    els.toggleMedalsBtn.classList.toggle("active", state.chartShowMedals);
+    renderChart();
+  });
+
+  els.toggleFrontierBtn.addEventListener("click", () => {
+    state.chartShowFrontier = !state.chartShowFrontier;
+    els.toggleFrontierBtn.classList.toggle("active", state.chartShowFrontier);
+    renderChart();
+  });
+
+  els.toggleStepBtn.addEventListener("click", () => {
+    state.chartStep = !state.chartStep;
+    els.toggleStepBtn.classList.toggle("active", state.chartStep);
+    renderChart();
+  });
+
+  // Compare-team autocomplete search
+  els.compareInput.addEventListener("input", () => {
+    const q = els.compareInput.value.trim().toLowerCase();
+    if (!q || !state.data) {
+      els.compareDropdown.classList.remove("open");
+      return;
+    }
+    const matches = [];
+    for (const p of state.data.positions) {
+      if ((p[1] || "").toLowerCase().includes(q) || (p[5] || "").toLowerCase().includes(q) || p[0] === q) {
+        matches.push(p);
+        if (matches.length >= 12) break;
+      }
+    }
+    if (matches.length === 0) {
+      els.compareDropdown.innerHTML = `<div class="compare-item"><span class="compare-item-meta">No matching teams</span></div>`;
+    } else {
+      els.compareDropdown.innerHTML = matches.map((p) => `
+        <div class="compare-item" data-pin="${escHtml(p[0])}">
+          <span class="compare-item-name">#${p[2]} ${escHtml(p[1])}</span>
+          <span class="compare-item-meta">${escHtml(p[4])}</span>
+        </div>
+      `).join("");
+    }
+    els.compareDropdown.classList.add("open");
+  });
+
+  els.compareDropdown.addEventListener("click", (ev) => {
+    const item = ev.target.closest(".compare-item[data-pin]");
+    if (!item) return;
+    const tid = item.dataset.pin;
+    if (!state.chartPinnedIds.includes(tid)) {
+      state.chartPinnedIds.push(tid);
+    }
+    els.compareInput.value = "";
+    els.compareDropdown.classList.remove("open");
+    renderChart();
+  });
+
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest(".compare-wrap")) {
+      els.compareDropdown.classList.remove("open");
+    }
+  });
+
+  els.pinnedChips.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-unpin]");
+    if (!btn) return;
+    const tid = btn.dataset.unpin;
+    state.chartPinnedIds = state.chartPinnedIds.filter((x) => x !== tid);
+    if (state.chartFocusTid === tid) state.chartFocusTid = null;
+    renderChart();
+  });
+
+  // Legend hover / click to isolate any team curve
+  els.chartLegendList.addEventListener("mouseover", (ev) => {
+    const row = ev.target.closest(".legend-row");
+    if (!row) return;
+    state.chartHoverTid = row.dataset.tid;
+    updateLegendHighlight();
+  });
+
+  els.chartLegendList.addEventListener("mouseleave", () => {
+    state.chartHoverTid = null;
+    updateLegendHighlight();
+  });
+
+  els.chartLegendList.addEventListener("click", (ev) => {
+    const row = ev.target.closest(".legend-row");
+    if (!row) return;
+    const tid = row.dataset.tid;
+    state.chartFocusTid = state.chartFocusTid === tid ? null : tid;
+    updateLegendHighlight();
+  });
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      if (state.tab === "chart" && state.data) renderChart();
+    }).observe(els.chartCanvasWrap);
   }
 
   async function fetchLeaderboard(manual = false) {
@@ -1321,13 +2248,17 @@
 
   // Keyboard shortcuts
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "/" && document.activeElement !== els.searchInput && !els.faqModal.classList.contains("open")) {
+    const activeInput = state.tab === "chart" ? els.compareInput : els.searchInput;
+    if (ev.key === "/" && document.activeElement !== activeInput && !els.faqModal.classList.contains("open")) {
       ev.preventDefault();
-      els.searchInput.focus();
-      els.searchInput.select();
+      activeInput.focus();
+      activeInput.select();
     } else if (ev.key === "Escape") {
       if (els.faqModal.classList.contains("open")) {
         els.faqModal.classList.remove("open");
+      } else if (document.activeElement === els.compareInput) {
+        els.compareDropdown.classList.remove("open");
+        els.compareInput.blur();
       } else if (document.activeElement === els.searchInput && state.query) {
         els.searchClear.click();
       }

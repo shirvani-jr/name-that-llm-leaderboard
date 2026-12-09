@@ -13,7 +13,9 @@ A live historical Kaggle leaderboard with inferred submission runtimes for the *
 2. **Runtime Inference (`tracker.py`)**: Kaggle's leaderboard CSV reports each team's `LastSubmissionDate` (the UTC timestamp when their most recently completed submission started). When a team's `LastSubmissionDate` advances during continuous live polling, elapsed time estimates how long the notebook took to score (using midpoint estimation across inter-run gaps >90s to halve worst-case cron jitter).
    - Runtimes above **9h 30m** (Name That LLM's 9-hour notebook limit + 30-minute Kaggle obfuscation variance) are redacted as `-` on the grid (raw duration is noted in the hover tooltip).
    - Gaps >30 minutes still update scores cleanly without fabricating inflated runtimes.
-3. **Static Frontend (`docs/index.html`)**: Zero-dependency dark-navy matrix UI hosted on GitHub Pages with sticky headers & left columns, team/username search across all 8,800+ teams, medal cutoffs, Top-N & Active-24h filters, sortable columns, hover tooltips for multi-submission days, and visibility-aware auto-refresh.
+3. **Static Frontend (`docs/index.html`)**: Zero-dependency dark-navy UI hosted on GitHub Pages with two views:
+   - **Leaderboard Table**: Sticky headers & left columns, team/username search across all 8,800+ teams, medal cutoffs, Top-N & Active-24h filters, sortable columns, hover tooltips for multi-submission days, and visibility-aware auto-refresh.
+   - **Score Progression Chart** (`?tab=chart`): Interactive SVG step/linear trajectories for Top 5/10/15 teams, #1 competition frontier envelope, current Gold/Silver/Bronze cutoff lines, compare-any-team search/pinning, date-range zooms (`All / 30d / 14d / 7d`), legend hover/click isolation, and snapped date crosshairs.
 4. **Optional Modal Backend (`modal_app.py`)**: A standalone Modal 1-minute serverless backend is also included for anyone who prefers deploying on Modal.
 
 ## Self-Hosting / Local Dev
