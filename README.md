@@ -14,9 +14,11 @@ A live historical Kaggle leaderboard and inferred submission runtime tracker acr
 2. **Runtime Inference (`tracker.py`)**: Kaggle's leaderboard CSV reports each team's `LastSubmissionDate` (the UTC timestamp when their most recently completed submission started). When a team's `LastSubmissionDate` advances during continuous live polling, elapsed time estimates how long the notebook took to score (using midpoint estimation across inter-run gaps >90s to halve worst-case cron jitter).
    - Runtimes above **9h 30m** (Name That LLM's 9-hour notebook limit + 30-minute Kaggle obfuscation variance) are redacted as `-` on the grid (raw duration is noted in the hover tooltip).
    - Gaps >30 minutes still update scores cleanly without fabricating inflated runtimes.
-3. **Static Frontend (`docs/index.html`)**: Zero-dependency dark-navy UI hosted on GitHub Pages with two views:
-   - **Leaderboard Table**: Sticky headers & left columns, team/username search across all 8,800+ teams, medal cutoffs, Top-N & Active-24h filters, sortable columns, hover tooltips for multi-submission days, and visibility-aware auto-refresh.
-   - **Score Progression Chart** (`?tab=chart`): Interactive SVG step/linear trajectories for Top 5/10/15 teams, #1 competition frontier envelope, current Gold/Silver/Bronze cutoff lines, compare-any-team search/pinning, date-range zooms (`All / 30d / 14d / 7d`), legend hover/click isolation, and snapped date crosshairs.
+3. **Static Frontend (`docs/index.html`)**: A single dependency-free HTML file on GitHub Pages that reads the same JSON feeds (light and dark themes, follows the OS setting).
+   - **Leaderboard**: one virtualized grid for all 8,800+ teams (only visible rows and day columns are in the DOM), sticky header and team columns, per-day cells (new best / submitted / runtime / submission count), medal zones with cutoff rules and jump-to-cutoff chips, sort by rank / score / submissions / private score, search by team, `@username` or team ID, and `All` / `Active 24h` / `Watching` filters.
+   - **Progression** (`?tab=chart`): step curves of each team's public best for the Top 5/8/20, the board-wide leader envelope, medal cutoff lines, date ranges, a crosshair readout, and legend highlight/isolate. Lower-is-better competitions are drawn with the axis flipped so up always means better.
+   - **Watchlist**: star any team to pin it in the `Watching` filter and always plot it (saved per competition in the browser).
+   - Competition picker in the title (`?comp=<slug>`), live/delayed/offline status from the feed's `updated_at`, 1-minute auto-refresh, keyboard (`/` to search, `Esc`) and touch support. On `localhost` it reads `./index.json` and `./comps/...` (or `?data=<base-url>`); `?api=<url>` loads a single leaderboard JSON.
 4. **Optional Modal Backend (`modal_app.py`)**: A standalone Modal 1-minute serverless backend is also included for anyone who prefers deploying on Modal.
 
 ## Self-Hosting / Local Dev
