@@ -1,7 +1,8 @@
-"""Core state engine for the Name That LLM historical leaderboard tracker.
+"""Core state engine for the Multi-Competition Kaggle Historical Leaderboard Tracker.
 
-Pure Python standard library — designed to run identically on Modal (24/7 cron)
-and locally (backfill / dev server / unit tests).
+Pure Python standard library — supports any Kaggle competition (higher-is-better
+or lower-is-better, code or CSV/optimization, arbitrary score precision) while
+preserving full backwards compatibility with existing `name-that-llm` state.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import math
 import os
 import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -24,11 +25,54 @@ COMPETITION_TITLE = "Name That LLM"
 COMPETITION_START_DATE = "2026-10-14"
 COMPETITION_DEADLINE = "2027-01-14T23:59:00Z"
 
-# Name That LLM Code Requirements: <= 9h CPU/GPU runtime, plus up to 30m Kaggle
-# runtime obfuscation variance (matching huikang's redaction convention).
+# Default runtime limits (minutes) + 30m Kaggle obfuscation variance
 RUNTIME_LIMIT_MINUTES = 540
 RUNTIME_OBFUSCATION_MINUTES = 30
 MAX_DISPLAY_RUNTIME_MINUTES = RUNTIME_LIMIT_MINUTES + RUNTIME_OBFUSCATION_MINUTES  # 570 = 9h 30m
+
+# Known competition-specific overrides (short display names & exact notebook runtime caps)
+KNOWN_COMPETITION_OVERRIDES: dict[str, dict[str, Any]] = {
+    "name-that-llm": {
+        "short_name": "Name That LLM",
+        "runtime_limit_minutes": 540,
+        "max_display_runtime_minutes": 570,
+    },
+    "enveda-CASMI26-molecule-id-mass-spectra": {
+        "short_name": "Enveda CASMI26",
+        "runtime_limit_minutes": 540,
+        "max_display_runtime_minutes": 570,
+    },
+    "generalist-gaming-agent": {
+        "short_name": "Generalist Gaming",
+        "runtime_limit_minutes": 540,
+        "max_display_runtime_minutes": 570,
+    },
+    "santa-2026": {
+        "short_name": "Santa 2026",
+        "runtime_limit_minutes": 180,
+        "max_display_runtime_minutes": 210,
+    },
+    "google-verifiable-quantum-circuit-compilation": {
+        "short_name": "Quantum Compilation",
+        "runtime_limit_minutes": 180,
+        "max_display_runtime_minutes": 210,
+    },
+    "squares-in-squares": {
+        "short_name": "Squares in Squares",
+        "runtime_limit_minutes": 180,
+        "max_display_runtime_minutes": 210,
+    },
+    "playground-series-s6e12": {
+        "short_name": "Playground S6E12",
+        "runtime_limit_minutes": 180,
+        "max_display_runtime_minutes": 210,
+    },
+    "the-pokemon-company-ptcg-ai-battle-challenge-playground": {
+        "short_name": "PTCG Playground",
+        "runtime_limit_minutes": 360,
+        "max_display_runtime_minutes": 390,
+    },
+}
 
 # Only infer live runtimes when consecutive polls are within 30 minutes so that
 # long outages never produce inflated runtimes, while tolerating cloud cron jitter.
@@ -37,6 +81,7 @@ MIDPOINT_GAP_THRESHOLD_SECONDS = 90
 MAX_NEW_TEAM_RUNTIME_MINUTES = 1440
 MAX_EVENTS_PER_DAY = 8
 MAX_RECENT_SUB_DATES = 12
+POST_DEADLINE_GRACE_HOURS = 48
 
 
 def utc_now() -> datetime:
@@ -54,7 +99,6 @@ def parse_utc(ts: str) -> datetime:
         s = s[:-1] + "+00:00"
     if " " in s and "T" not in s:
         s = s.replace(" ", "T", 1)
-    # Truncate sub-microsecond precision (e.g. .936666700+00:00 -> .936666+00:00)
     if "." in s:
         head, tail = s.split(".", 1)
         tz_part = ""
@@ -78,7 +122,7 @@ def norm_sub_ts(ts: str) -> str:
 
 
 def norm_score(raw: Any) -> str:
-    """Normalize leaderboard score string to 3 decimal places when numeric."""
+    """Validate and preserve Kaggle's exact numeric score string (arbitrary precision)."""
     s = str(raw).strip()
     if not s:
         return ""
@@ -86,7 +130,7 @@ def norm_score(raw: Any) -> str:
         val = float(s)
         if math.isnan(val) or math.isinf(val):
             return ""
-        return f"{val:.3f}"
+        return s
     except ValueError:
         return s
 
@@ -100,17 +144,73 @@ def score_val(s: str | None) -> float | None:
         return None
 
 
-def make_empty_state() -> dict[str, Any]:
+def make_short_name(slug: str, title: str) -> str:
+    if slug in KNOWN_COMPETITION_OVERRIDES:
+        return KNOWN_COMPETITION_OVERRIDES[slug]["short_name"]
+    t = (title or slug).strip()
+    if " - " in t:
+        left, right = t.split(" - ", 1)
+        t = left if 4 <= len(left) <= 24 else right
+    if len(t) > 24:
+        t = t[:22].rstrip() + "…"
+    return t
+
+
+def detect_score_properties(rows: list[dict[str, Any]]) -> tuple[bool, int]:
+    """Infer (higher_is_better, decimals) directly from ranked leaderboard rows."""
+    higher_is_better = True
+    vals = [score_val(r.get("score")) for r in rows]
+    valid = [v for v in vals if v is not None]
+    if len(valid) >= 2:
+        # Compare rank #1 against the 90th-percentile / last score
+        top = valid[0]
+        tail = valid[int(len(valid) * 0.9)]
+        if top < tail:
+            higher_is_better = False
+        elif top > tail:
+            higher_is_better = True
+        elif top < valid[-1]:
+            higher_is_better = False
+
+    decimals = 0
+    for r in rows[:50]:
+        s = (r.get("score") or "").strip()
+        if "." in s and "e" not in s.lower():
+            decimals = max(decimals, len(s.split(".", 1)[1]))
+    return higher_is_better, min(decimals, 10)
+
+
+def make_empty_state(comp_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    cfg = comp_cfg or {}
+    slug = cfg.get("slug") or COMPETITION_SLUG
+    title = cfg.get("title") or COMPETITION_TITLE
+    overrides = KNOWN_COMPETITION_OVERRIDES.get(slug, {})
+    is_kernels = bool(cfg.get("is_kernels_only", slug == COMPETITION_SLUG))
+    default_rt_limit = 720 if is_kernels else 180
+    rt_limit = int(overrides.get("runtime_limit_minutes", cfg.get("runtime_limit_minutes", default_rt_limit)))
+    max_disp_rt = int(
+        overrides.get(
+            "max_display_runtime_minutes",
+            cfg.get("max_display_runtime_minutes", rt_limit + RUNTIME_OBFUSCATION_MINUTES),
+        )
+    )
     return {
         "meta": {
-            "competition": COMPETITION_SLUG,
-            "title": COMPETITION_TITLE,
-            "start_date": COMPETITION_START_DATE,
-            "deadline": COMPETITION_DEADLINE,
+            "competition": slug,
+            "title": title,
+            "short_name": cfg.get("short_name") or make_short_name(slug, title),
+            "category": cfg.get("category") or "Featured",
+            "reward": cfg.get("reward") or "",
+            "start_date": cfg.get("start_date") or COMPETITION_START_DATE,
+            "deadline": cfg.get("deadline") or COMPETITION_DEADLINE,
+            "is_kernels_only": is_kernels,
+            "awards_medals": bool(cfg.get("awards_medals", True)),
+            "higher_is_better": bool(cfg.get("higher_is_better", True)),
+            "score_decimals": int(cfg.get("score_decimals", 3)),
             "live_tracking_started_at": None,
-            "runtime_limit_minutes": RUNTIME_LIMIT_MINUTES,
+            "runtime_limit_minutes": rt_limit,
             "runtime_obfuscation_minutes": RUNTIME_OBFUSCATION_MINUTES,
-            "max_display_runtime_minutes": MAX_DISPLAY_RUNTIME_MINUTES,
+            "max_display_runtime_minutes": max_disp_rt,
             "last_poll_at": None,
             "last_change_at": None,
             "poll_count": 0,
@@ -122,6 +222,39 @@ def make_empty_state() -> dict[str, Any]:
         "last_seen": {},
         "history": {},
     }
+
+
+def sync_competition_meta(state: dict[str, Any], comp_cfg: dict[str, Any]) -> None:
+    """Merge freshly discovered Kaggle competition metadata into existing state."""
+    meta = state["meta"]
+    slug = comp_cfg.get("slug") or meta.get("competition") or COMPETITION_SLUG
+    overrides = KNOWN_COMPETITION_OVERRIDES.get(slug, {})
+    meta["competition"] = slug
+    if comp_cfg.get("title"):
+        meta["title"] = comp_cfg["title"]
+    meta["short_name"] = comp_cfg.get("short_name") or make_short_name(slug, meta.get("title", slug))
+    if comp_cfg.get("category"):
+        meta["category"] = comp_cfg["category"]
+    if comp_cfg.get("reward") is not None:
+        meta["reward"] = comp_cfg["reward"]
+    if comp_cfg.get("start_date"):
+        # Keep earliest known start date
+        cur_start = meta.get("start_date")
+        if not cur_start or comp_cfg["start_date"] < cur_start:
+            meta["start_date"] = comp_cfg["start_date"]
+    if comp_cfg.get("deadline"):
+        meta["deadline"] = comp_cfg["deadline"]
+    if "is_kernels_only" in comp_cfg:
+        meta["is_kernels_only"] = bool(comp_cfg["is_kernels_only"])
+    if "awards_medals" in comp_cfg:
+        meta["awards_medals"] = bool(comp_cfg["awards_medals"])
+    if overrides:
+        meta["runtime_limit_minutes"] = overrides["runtime_limit_minutes"]
+        meta["max_display_runtime_minutes"] = overrides["max_display_runtime_minutes"]
+    elif "runtime_limit_minutes" not in meta:
+        rt = 720 if meta.get("is_kernels_only") else 180
+        meta["runtime_limit_minutes"] = rt
+        meta["max_display_runtime_minutes"] = rt + RUNTIME_OBFUSCATION_MINUTES
 
 
 def parse_leaderboard_csv_text(csv_text: str) -> list[dict[str, Any]]:
@@ -157,7 +290,6 @@ def parse_leaderboard_csv_text(csv_text: str) -> list[dict[str, Any]]:
             "submission_count": subs,
             "members": (r.get("TeamMemberUserNames") or "").strip(),
         }
-        # Support optional private leaderboard columns after competition ends
         if r.get("PrivateScore") not in (None, ""):
             row["private_score"] = norm_score(r["PrivateScore"])
         if r.get("PrivateRank") not in (None, ""):
@@ -204,7 +336,7 @@ def parse_skill_json_snapshot(data: dict[str, Any]) -> tuple[list[dict[str, Any]
 
 
 def compute_medal_lines(positions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Compute Kaggle official medal cutoffs for Featured competitions."""
+    """Compute Kaggle official medal cutoffs for Featured/Research competitions."""
     n = len(positions)
     if n == 0:
         return {}
@@ -237,6 +369,19 @@ def compute_medal_lines(positions: list[dict[str, Any]]) -> dict[str, dict[str, 
     }
 
 
+def is_past_grace_period(meta: dict[str, Any], now: datetime | None = None) -> bool:
+    """Return True if a competition's deadline + post-deadline grace window has elapsed."""
+    dl_str = meta.get("deadline")
+    if not dl_str:
+        return False
+    now = now or utc_now()
+    try:
+        dl = parse_utc(dl_str)
+    except Exception:
+        return False
+    return now > dl + timedelta(hours=POST_DEADLINE_GRACE_HOURS)
+
+
 def ingest_snapshot(
     state: dict[str, Any],
     rows: list[dict[str, Any]],
@@ -245,15 +390,16 @@ def ingest_snapshot(
     live: bool = True,
     is_full_snapshot: bool = True,
 ) -> dict[str, Any]:
-    """Update persistent tracker state from a parsed leaderboard snapshot.
-
-    Returns summary stats for logging: teams_seen, new_submissions, score_changes,
-    continuous_runtime_tracking.
-    """
+    """Update persistent tracker state from a parsed leaderboard snapshot."""
     poll_dt = poll_dt.astimezone(timezone.utc)
     meta = state["meta"]
     last_seen: dict[str, dict[str, Any]] = state["last_seen"]
     history: dict[str, dict[str, dict[str, Any]]] = state["history"]
+
+    if is_full_snapshot and len(rows) >= 2:
+        hib, dec = detect_score_properties(rows)
+        meta["higher_is_better"] = hib
+        meta["score_decimals"] = dec
 
     prev_poll_iso = meta.get("last_poll_at")
     prev_poll_dt = parse_utc(prev_poll_iso) if prev_poll_iso else None
@@ -284,8 +430,6 @@ def ingest_snapshot(
         team_hist = history.setdefault(tid, {})
 
         if not live or not is_continuous:
-            # Backfill or non-continuous seed poll: record score & activity date,
-            # never fabricate a runtime.
             cell = team_hist.get(day)
             if cell is None:
                 team_hist[day] = {"s": score, "r": None, "n": 0, "e": []}
@@ -293,11 +437,7 @@ def ingest_snapshot(
                 if score:
                     cell["s"] = score
         else:
-            # Continuous live polling: detect newly finished submissions.
             sub_dt = parse_utc(sub_ts)
-            # When consecutive polls are >90s apart (e.g. between cloud cron runs),
-            # estimate finish time at the midpoint of [max(prev_poll_dt, sub_dt), poll_dt]
-            # to halve worst-case polling jitter error.
             if prev_poll_dt is not None and gap_sec > MIDPOINT_GAP_THRESHOLD_SECONDS:
                 lower_dt = max(prev_poll_dt, sub_dt)
                 est_finish_dt = lower_dt + (poll_dt - lower_dt) / 2
@@ -310,7 +450,6 @@ def ingest_snapshot(
 
             is_new_sub = False
             if prev is None:
-                # Brand new team appearing for the first time while continuously polling.
                 if 0.0 <= elapsed_min_float <= MAX_NEW_TEAM_RUNTIME_MINUTES:
                     is_new_sub = True
             else:
@@ -345,20 +484,17 @@ def ingest_snapshot(
                 cell["n"] = int(cell.get("n") or 0) + 1
                 events: list[list[Any]] = cell.setdefault("e", [])
                 hhmm = sub_ts[11:16]
-                # Deduplicate if an identical timestamp was somehow already recorded
                 if not events or events[-1][0] != hhmm or events[-1][1] != runtime_min:
                     events.append([hhmm, runtime_min, improved_score])
                     if len(events) > MAX_EVENTS_PER_DAY:
                         del events[:-MAX_EVENTS_PER_DAY]
             else:
-                # Handle rare Kaggle rescoring where Score changes without LastSubmissionDate changing
                 prev_score = prev.get("score") if prev else None
                 if prev is not None and score and score != prev_score:
                     score_changes += 1
                     cell = team_hist.setdefault(day, {"s": score, "r": None, "n": 0, "e": []})
                     cell["s"] = score
 
-        # Update last_seen metadata for this team
         if prev is None:
             recent_subs = [sub_ts]
         else:
@@ -399,6 +535,12 @@ def ingest_snapshot(
         meta["team_count"] = len(rows)
 
     meta["has_private"] = has_private
+    if meta.get("deadline"):
+        try:
+            meta["ended"] = poll_dt > parse_utc(meta["deadline"])
+        except Exception:
+            pass
+
     if live:
         meta["last_poll_at"] = fmt_utc(poll_dt)
         meta["poll_count"] = int(meta.get("poll_count") or 0) + 1
@@ -419,9 +561,8 @@ def build_public_payload(state: dict[str, Any]) -> dict[str, Any]:
     start_date = meta.get("start_date") or COMPETITION_START_DATE
     positions_raw: list[dict[str, Any]] = state.get("positions", [])
     has_private = bool(meta.get("has_private"))
+    awards_medals = bool(meta.get("awards_medals", True))
 
-    # Tuple layout (compact, mirrors arc2.json):
-    # [teamId, teamName, publicRank, subsCount, publicScore, members, lastSubDate, (privateRank, privateScore)]
     positions: list[list[Any]] = []
     active_ids: set[str] = set()
     for p in positions_raw:
@@ -441,9 +582,9 @@ def build_public_payload(state: dict[str, Any]) -> dict[str, Any]:
             entry.append(p.get("private_score"))
         positions.append(entry)
 
-    # Compact per-team history filtered to >= competition start_date and active teams
     compact_history: dict[str, dict[str, list[Any]]] = {}
     raw_history: dict[str, dict[str, dict[str, Any]]] = state.get("history", {})
+    live_runtimes_count = 0
     for tid in active_ids:
         th = raw_history.get(tid)
         if not th:
@@ -454,6 +595,8 @@ def build_public_payload(state: dict[str, Any]) -> dict[str, Any]:
                 continue
             s = cell.get("s") or ""
             r = cell.get("r")
+            if r is not None:
+                live_runtimes_count += 1
             n = int(cell.get("n") or 0)
             e = cell.get("e") or []
             if e:
@@ -465,22 +608,32 @@ def build_public_payload(state: dict[str, Any]) -> dict[str, Any]:
         if out_days:
             compact_history[tid] = out_days
 
+    slug = meta.get("competition") or COMPETITION_SLUG
+    title = meta.get("title") or COMPETITION_TITLE
     return {
         "meta": {
-            "competition": meta["competition"],
-            "title": meta["title"],
+            "competition": slug,
+            "title": title,
+            "short_name": meta.get("short_name") or make_short_name(slug, title),
+            "category": meta.get("category") or "Featured",
+            "reward": meta.get("reward") or "",
             "start_date": start_date,
-            "deadline": meta["deadline"],
+            "deadline": meta.get("deadline"),
+            "is_kernels_only": bool(meta.get("is_kernels_only", True)),
+            "awards_medals": awards_medals,
+            "higher_is_better": bool(meta.get("higher_is_better", True)),
+            "score_decimals": int(meta.get("score_decimals", 3)),
             "live_since": meta.get("live_tracking_started_at"),
             "updated_at": meta.get("last_poll_at"),
             "last_change_at": meta.get("last_change_at"),
             "poll_count": meta.get("poll_count", 0),
             "team_count": len(positions),
+            "live_runtimes_count": live_runtimes_count,
             "runtime_limit_min": meta.get("runtime_limit_minutes", RUNTIME_LIMIT_MINUTES),
             "max_runtime_min": meta.get("max_display_runtime_minutes", MAX_DISPLAY_RUNTIME_MINUTES),
             "ended": bool(meta.get("ended")),
             "has_private": has_private,
-            "medal_lines": compute_medal_lines(positions_raw),
+            "medal_lines": compute_medal_lines(positions_raw) if awards_medals else {},
         },
         "positions": positions,
         "history": compact_history,
@@ -527,12 +680,24 @@ def save_all_artifacts(
     if write_uncompressed_json:
         atomic_write_bytes(data_dir / "leaderboard.json", payload_bytes)
     atomic_write_bytes(data_dir / "leaderboard.json.gz", gz_bytes)
+    pm = payload["meta"]
     meta_doc = {
+        "competition": pm["competition"],
+        "title": pm["title"],
+        "short_name": pm["short_name"],
+        "category": pm["category"],
+        "reward": pm["reward"],
+        "deadline": pm["deadline"],
+        "is_kernels_only": pm["is_kernels_only"],
+        "awards_medals": pm["awards_medals"],
+        "higher_is_better": pm["higher_is_better"],
+        "ended": pm["ended"],
         "etag": etag,
-        "updated_at": payload["meta"]["updated_at"],
-        "last_change_at": payload["meta"]["last_change_at"],
-        "team_count": payload["meta"]["team_count"],
-        "poll_count": payload["meta"]["poll_count"],
+        "updated_at": pm["updated_at"],
+        "last_change_at": pm["last_change_at"],
+        "team_count": pm["team_count"],
+        "poll_count": pm["poll_count"],
+        "live_runtimes_count": pm["live_runtimes_count"],
         "raw_bytes": len(payload_bytes),
         "gz_bytes": len(gz_bytes),
     }
@@ -543,12 +708,18 @@ def save_all_artifacts(
     return meta_doc
 
 
-def load_state(data_dir: Path) -> dict[str, Any]:
+def load_state(data_dir: Path, comp_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     gz_path = data_dir / "state.json.gz"
     if gz_path.exists():
-        return json.loads(gzip.decompress(gz_path.read_bytes()).decode("utf-8"))
+        state = json.loads(gzip.decompress(gz_path.read_bytes()).decode("utf-8"))
+        if comp_cfg:
+            sync_competition_meta(state, comp_cfg)
+        return state
     state_path = data_dir / "state.json"
     if state_path.exists():
         with open(state_path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return make_empty_state()
+            state = json.load(f)
+        if comp_cfg:
+            sync_competition_meta(state, comp_cfg)
+        return state
+    return make_empty_state(comp_cfg)

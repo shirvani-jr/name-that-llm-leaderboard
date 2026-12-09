@@ -1,4 +1,4 @@
-name: Poll Name That LLM Leaderboard
+name: Poll Kaggle Leaderboards
 
 on:
   schedule:
@@ -43,38 +43,55 @@ jobs:
           mkdir -p work_data
           if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
             git fetch --depth=1 origin data
-            git show origin/data:state.json.gz > work_data/state.json.gz
-            echo "Restored state.json.gz ($(wc -c < work_data/state.json.gz) bytes)"
+            git archive origin/data | tar -x -C work_data
+            echo "Restored data branch ($(du -sh work_data | cut -f1))"
           else
             echo "No existing data branch found; starting fresh"
           fi
 
-      - name: Run 1-minute polling burst
+      - name: Run multi-competition 1-minute polling burst
         env:
           KAGGLE_CREDENTIALS_JSON: ${{ secrets.KAGGLE_CREDENTIALS_JSON }}
         run: |
           TICKS="${{ github.event.inputs.ticks || '4' }}"
-          python poll_loop.py \
+          python poll_multi.py \
             --data ./work_data \
             --ticks "$TICKS" \
             --interval 60 \
-            --max-seconds 220
+            --max-seconds 220 \
+            --workers 4
 
       - name: Publish single-commit orphan data branch
         run: |
-          mkdir -p /tmp/data_publish
-          cp work_data/leaderboard.json /tmp/data_publish/leaderboard.json
-          cp work_data/leaderboard.meta.json /tmp/data_publish/leaderboard.meta.json
-          cp work_data/state.json.gz /tmp/data_publish/state.json.gz
+          rm -rf /tmp/data_publish
+          mkdir -p /tmp/data_publish/comps
+          cp work_data/index.json /tmp/data_publish/index.json
+
+          # Copy backwards-compatible root aliases for name-that-llm
+          for f in leaderboard.json leaderboard.meta.json state.json.gz; do
+            if [ -f "work_data/$f" ]; then
+              cp "work_data/$f" "/tmp/data_publish/$f"
+            fi
+          done
+
+          # Copy per-competition artifacts (skip redundant leaderboard.json.gz; Fastly auto-gzips JSON)
+          for d in work_data/comps/*/; do
+            slug=$(basename "$d")
+            mkdir -p "/tmp/data_publish/comps/$slug"
+            for f in leaderboard.json leaderboard.meta.json state.json.gz; do
+              if [ -f "$d/$f" ]; then
+                cp "$d/$f" "/tmp/data_publish/comps/$slug/$f"
+              fi
+            done
+          done
 
           cd /tmp/data_publish
           git init -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add leaderboard.json leaderboard.meta.json state.json.gz
-          UPDATED=$(python3 -c 'import json; print(json.load(open("leaderboard.meta.json")).get("updated_at",""))')
-          TEAMS=$(python3 -c 'import json; print(json.load(open("leaderboard.meta.json")).get("team_count",0))')
-          git commit -m "Update leaderboard: ${UPDATED} (${TEAMS} teams)"
+          git add .
+          SUMMARY=$(python3 -c 'import json; idx=json.load(open("index.json")); cs=idx.get("competitions",[]); print("%s (%d comps, %d teams, %d runtimes)" % (idx.get("updated_at",""), idx.get("count",0), sum(c.get("team_count",0) for c in cs), sum(c.get("live_runtimes_count",0) for c in cs)))')
+          git commit -m "Update leaderboards: ${SUMMARY}"
 
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git push --force origin data

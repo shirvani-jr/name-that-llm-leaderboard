@@ -175,6 +175,41 @@ class TestTracker(unittest.TestCase):
         self.assertNotIn("1", payload["history"])
         self.assertIn("2026-10-15", payload["history"]["2"])
 
+    def test_lower_is_better_and_arbitrary_score_precision(self) -> None:
+        state = make_empty_state({
+            "slug": "squares-in-squares",
+            "title": "Squares in Squares",
+            "category": "Playground",
+            "start_date": "2026-10-21",
+            "deadline": "2027-07-18T23:59:00Z",
+            "awards_medals": False,
+            "is_kernels_only": False,
+        })
+        csv_text = _make_csv([
+            (1, "10", "Cats", "2026-12-09 09:38:11", "22.0282252163", 87, "cat"),
+            (2, "20", "Dogs", "2026-12-09 08:00:00", "24.5000001234", 40, "dog"),
+            (3, "30", "Fish", "2026-11-29 19:13:09", "99.1046876268", 2, "fish"),
+        ])
+        ingest_snapshot(state, parse_leaderboard_csv_text(csv_text), datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc), live=True)
+        payload = build_public_payload(state)
+        self.assertFalse(payload["meta"]["higher_is_better"])
+        self.assertEqual(payload["meta"]["score_decimals"], 10)
+        self.assertEqual(payload["meta"]["medal_lines"], {})
+        self.assertEqual(payload["positions"][0][4], "22.0282252163")
+        self.assertEqual(payload["history"]["10"]["2026-12-09"][0], "22.0282252163")
+
+        # Also check integer lower-is-better (santa-2026)
+        santa = make_empty_state({"slug": "santa-2026", "title": "Santa 2026", "start_date": "2026-11-18"})
+        csv_santa = _make_csv([
+            (1, "1", "wata", "2026-12-09 21:57:00", "122358", 117, "wata"),
+            (2, "2", "other", "2026-11-22 06:09:12", "4096000", 5, "other"),
+        ])
+        ingest_snapshot(santa, parse_leaderboard_csv_text(csv_santa), datetime(2026, 12, 9, 22, 0, tzinfo=timezone.utc), live=True)
+        sp = build_public_payload(santa)
+        self.assertFalse(sp["meta"]["higher_is_better"])
+        self.assertEqual(sp["meta"]["score_decimals"], 0)
+        self.assertEqual(sp["positions"][0][4], "122358")
+
 
 if __name__ == "__main__":
     unittest.main()

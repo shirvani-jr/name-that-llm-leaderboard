@@ -1,30 +1,33 @@
-"""Kaggle leaderboard fetcher with proactive OAuth token refresh.
+"""Kaggle leaderboard fetcher & active competition discovery with proactive OAuth refresh.
 
-Supports:
-1. OAuth credentials JSON via env var `KAGGLE_CREDENTIALS_JSON` (Modal Secret)
-   with persistent token cache on disk/Volume so access tokens auto-refresh
-   proactively before their 12h expiry.
-2. Direct `KAGGLE_API_TOKEN` env var.
-3. Legacy `KAGGLE_USERNAME` + `KAGGLE_KEY` env vars.
-4. Local `~/.kaggle/credentials.json` or `~/.kaggle/kaggle.json`.
+Thread-safe for parallel multi-competition downloads: call `ensure_auth_token()`
+once before fanning out concurrent `fetch_leaderboard_zip()` requests.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from kagglesdk import KaggleClient
-from kagglesdk.competitions.types.competition_api_service import ApiDownloadLeaderboardRequest
+from kagglesdk.competitions.types.competition_api_service import (
+    ApiDownloadLeaderboardRequest,
+    ApiListCompetitionsRequest,
+)
+from kagglesdk.competitions.types.competition_enums import CompetitionListTab, CompetitionSortBy
 from kagglesdk.users.types.account_service import ApiVersion, GenerateAccessTokenRequest
 
-from tracker import COMPETITION_SLUG, atomic_write_bytes, parse_utc
+from tracker import COMPETITION_SLUG, atomic_write_bytes, fmt_utc, make_short_name, parse_utc
 
 REFRESH_MARGIN = timedelta(minutes=45)
 TOKEN_LIFETIME = timedelta(hours=12)
+EXCLUDED_CATEGORIES = {"Getting Started", "InClass", "Community"}
+
+_auth_lock = threading.Lock()
 
 
 def _load_oauth_creds(cache_path: Path | None) -> dict[str, Any] | None:
@@ -60,7 +63,6 @@ def _load_oauth_creds(cache_path: Path | None) -> dict[str, Any] | None:
     if not candidates:
         return None
 
-    # Prefer whichever candidate has the latest access_token_expiration
     def exp_key(c: dict[str, Any]) -> datetime:
         exp = c.get("access_token_expiration")
         if not exp:
@@ -103,6 +105,39 @@ def _refresh_oauth_token(creds: dict[str, Any], cache_path: Path | None) -> dict
     return updated
 
 
+def _build_client_kwargs(token_cache_path: Path | None, *, force_refresh: bool = False) -> dict[str, Any]:
+    static_token = os.environ.get("KAGGLE_API_TOKEN")
+    if static_token:
+        return {"api_token": static_token}
+
+    with _auth_lock:
+        oauth_creds = _load_oauth_creds(token_cache_path)
+        if oauth_creds:
+            if force_refresh or _needs_refresh(oauth_creds):
+                oauth_creds = _refresh_oauth_token(oauth_creds, token_cache_path)
+            return {"api_token": oauth_creds["access_token"]}
+
+    username = os.environ.get("KAGGLE_USERNAME")
+    key = os.environ.get("KAGGLE_KEY")
+    if not (username and key):
+        legacy_file = Path.home() / ".kaggle" / "kaggle.json"
+        if legacy_file.exists():
+            d = json.loads(legacy_file.read_text(encoding="utf-8"))
+            username, key = d.get("username"), d.get("key")
+    if username and key:
+        return {"username": username, "password": key}
+
+    raise RuntimeError(
+        "No Kaggle credentials found. Provide KAGGLE_CREDENTIALS_JSON, KAGGLE_API_TOKEN, "
+        "KAGGLE_USERNAME+KAGGLE_KEY, or ~/.kaggle/credentials.json."
+    )
+
+
+def ensure_auth_token(token_cache_path: Path | None = None) -> None:
+    """Warm/refresh OAuth token once before concurrent downloads."""
+    _build_client_kwargs(token_cache_path, force_refresh=False)
+
+
 def _download_with_client(client: KaggleClient, competition: str) -> bytes:
     req = ApiDownloadLeaderboardRequest()
     req.competition_name = competition
@@ -119,42 +154,78 @@ def fetch_leaderboard_zip(
     *,
     token_cache_path: Path | None = None,
 ) -> bytes:
-    """Download the full competition public leaderboard ZIP into memory."""
-    # 1. Explicit static API token
-    static_token = os.environ.get("KAGGLE_API_TOKEN")
-    if static_token:
-        with KaggleClient(api_token=static_token) as client:
+    """Download a competition's full public leaderboard ZIP into memory."""
+    kwargs = _build_client_kwargs(token_cache_path, force_refresh=False)
+    try:
+        with KaggleClient(**kwargs) as client:
             return _download_with_client(client, competition)
-
-    # 2. OAuth credentials with proactive refresh (Kaggle CLI v2 format)
-    oauth_creds = _load_oauth_creds(token_cache_path)
-    if oauth_creds:
-        if _needs_refresh(oauth_creds):
-            oauth_creds = _refresh_oauth_token(oauth_creds, token_cache_path)
-        try:
-            with KaggleClient(api_token=oauth_creds["access_token"]) as client:
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403) and "api_token" in kwargs and not os.environ.get("KAGGLE_API_TOKEN"):
+            kwargs = _build_client_kwargs(token_cache_path, force_refresh=True)
+            with KaggleClient(**kwargs) as client:
                 return _download_with_client(client, competition)
-        except Exception as exc:
-            status = getattr(getattr(exc, "response", None), "status_code", None)
-            if status in (401, 403):
-                oauth_creds = _refresh_oauth_token(oauth_creds, token_cache_path)
-                with KaggleClient(api_token=oauth_creds["access_token"]) as client:
-                    return _download_with_client(client, competition)
-            raise
+        raise
 
-    # 3. Legacy username + key
-    username = os.environ.get("KAGGLE_USERNAME")
-    key = os.environ.get("KAGGLE_KEY")
-    if not (username and key):
-        legacy_file = Path.home() / ".kaggle" / "kaggle.json"
-        if legacy_file.exists():
-            d = json.loads(legacy_file.read_text(encoding="utf-8"))
-            username, key = d.get("username"), d.get("key")
-    if username and key:
-        with KaggleClient(username=username, password=key) as client:
-            return _download_with_client(client, competition)
 
-    raise RuntimeError(
-        "No Kaggle credentials found. Provide KAGGLE_CREDENTIALS_JSON, KAGGLE_API_TOKEN, "
-        "KAGGLE_USERNAME+KAGGLE_KEY, or ~/.kaggle/credentials.json."
-    )
+def discover_active_competitions(
+    *,
+    token_cache_path: Path | None = None,
+    max_pages: int = 4,
+) -> list[dict[str, Any]]:
+    """Discover all currently active Featured, Research, and Playground competitions."""
+    kwargs = _build_client_kwargs(token_cache_path, force_refresh=False)
+    now = datetime.now(timezone.utc)
+    found: dict[str, dict[str, Any]] = {}
+
+    with KaggleClient(**kwargs) as client:
+        for sort_by in (
+            CompetitionSortBy.COMPETITION_SORT_BY_LATEST_DEADLINE,
+            CompetitionSortBy.COMPETITION_SORT_BY_RECENTLY_CREATED,
+        ):
+            for page in range(1, max_pages + 1):
+                req = ApiListCompetitionsRequest()
+                req.group = CompetitionListTab.COMPETITION_LIST_TAB_GENERAL
+                req.sort_by = sort_by
+                req.page = page
+                resp = client.competitions.competition_api_client.list_competitions(req)
+                items = resp.competitions or []
+                if not items:
+                    break
+                for c in items:
+                    dl = c.deadline
+                    if not dl:
+                        continue
+                    if dl.tzinfo is None:
+                        dl = dl.replace(tzinfo=timezone.utc)
+                    if dl <= now:
+                        continue
+                    category = str(c.category or "")
+                    if category in EXCLUDED_CATEGORIES:
+                        continue
+                    slug = (c.ref or "").rstrip("/").split("/")[-1]
+                    if not slug:
+                        continue
+                    teams = int(c.team_count or 0)
+                    if teams <= 0:
+                        continue
+                    title = (c.title or slug).strip()
+                    start_date = (
+                        c.enabled_date.strftime("%Y-%m-%d")
+                        if c.enabled_date
+                        else now.strftime("%Y-%m-%d")
+                    )
+                    found[slug] = {
+                        "slug": slug,
+                        "title": title,
+                        "short_name": make_short_name(slug, title),
+                        "category": category,
+                        "reward": (c.reward or "").strip(),
+                        "start_date": start_date,
+                        "deadline": fmt_utc(dl),
+                        "team_count_hint": teams,
+                        "is_kernels_only": bool(getattr(c, "is_kernels_submissions_only", False)),
+                        "awards_medals": bool(getattr(c, "awards_points", False)),
+                    }
+
+    return list(found.values())

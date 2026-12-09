@@ -79,10 +79,27 @@ def main() -> None:
                 self.wfile.write(body)
                 return
 
-            if path == "/leaderboard.json":
-                gz_path = data_dir / "leaderboard.json.gz"
-                meta_path = data_dir / "leaderboard.meta.json"
-                if not gz_path.exists():
+            if path == "/index.json":
+                idx_path = data_dir / "index.json"
+                if not idx_path.exists():
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                raw = idx_path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self._send_cors()
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+
+            if path == "/leaderboard.json" or (path.startswith("/comps/") and path.endswith("/leaderboard.json")):
+                rel_dir = data_dir if path == "/leaderboard.json" else (data_dir / path.lstrip("/")).parent
+                gz_path = rel_dir / "leaderboard.json.gz"
+                json_path = rel_dir / "leaderboard.json"
+                meta_path = rel_dir / "leaderboard.meta.json"
+                if not gz_path.exists() and not json_path.exists():
                     self.send_response(503)
                     self.end_headers()
                     self.wfile.write(b'{"error":"no data"}')
@@ -95,9 +112,9 @@ def main() -> None:
                     self._send_cors()
                     self.end_headers()
                     return
-                gz_bytes = gz_path.read_bytes()
                 accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
-                if "gzip" in accept_enc:
+                if "gzip" in accept_enc and gz_path.exists():
+                    gz_bytes = gz_path.read_bytes()
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.send_header("Content-Encoding", "gzip")
@@ -108,7 +125,7 @@ def main() -> None:
                     self.end_headers()
                     self.wfile.write(gz_bytes)
                 else:
-                    raw = gzip.decompress(gz_bytes)
+                    raw = json_path.read_bytes() if json_path.exists() else gzip.decompress(gz_path.read_bytes())
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.send_header("Content-Length", str(len(raw)))

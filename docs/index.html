@@ -43,6 +43,66 @@
     --pos-width: 82px;
   }
 
+  body.wide-score {
+    --score-width: 86px;
+  }
+
+  /* Competition Switcher Strip (matches arc3.huikang.dev top switcher) */
+  .comp-switcher {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .comp-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--surface);
+    color: #9fb3c8;
+    border: 1px solid #2a3a5e;
+    border-radius: 999px;
+    padding: 3.5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    user-select: none;
+  }
+
+  .comp-pill:hover {
+    border-color: var(--cyan);
+    color: var(--text);
+  }
+
+  .comp-pill.active {
+    background: var(--cyan);
+    color: var(--header-bg);
+    border-color: var(--cyan);
+  }
+
+  .comp-pill-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+  }
+
+  .comp-pill.active .comp-pill-tag {
+    background: rgba(13, 27, 42, 0.2);
+    color: #0d1b2a;
+  }
+
+  .comp-pill-tag.ended {
+    background: rgba(148, 163, 184, 0.16);
+    color: #94a3b8;
+  }
+
   * {
     box-sizing: border-box;
     margin: 0;
@@ -1019,14 +1079,15 @@
 
 <header class="top-header">
   <div class="title-row">
-    <h1>Name That LLM Leaderboard History</h1>
+    <h1 id="pageTitle">Name That LLM Leaderboard History</h1>
     <div class="tab-switcher" id="tabSwitcher" role="tablist" aria-label="View mode">
       <button class="tab-pill active" data-tab="table" role="tab" aria-selected="true" type="button">Leaderboard Table</button>
       <button class="tab-pill" data-tab="chart" role="tab" aria-selected="false" type="button">Score Progression</button>
     </div>
-    <a class="comp-badge" href="https://www.kaggle.com/competitions/name-that-llm/leaderboard" target="_blank" rel="noopener">Kaggle LB ↗</a>
+    <a class="comp-badge" id="kaggleLbLink" href="https://www.kaggle.com/competitions/name-that-llm/leaderboard" target="_blank" rel="noopener">Kaggle LB ↗</a>
     <button class="comp-badge" id="faqBtn" type="button" style="cursor:pointer;">How it works</button>
   </div>
+  <nav class="comp-switcher" id="compSwitcher" aria-label="Switch competition"></nav>
 </header>
 
 <section class="status-bar" aria-live="polite">
@@ -1136,13 +1197,13 @@
 <div class="modal-backdrop" id="faqModal" role="dialog" aria-modal="true" aria-labelledby="faqTitle">
   <div class="modal-card">
     <div class="modal-head">
-      <h2 id="faqTitle">About Name That LLM Leaderboard History</h2>
+      <h2 id="faqTitle">About Kaggle Historical Leaderboard Tracker</h2>
       <button class="modal-close" id="faqClose" type="button" aria-label="Close">&times;</button>
     </div>
     <p>
       Inspired by Tong Hui Kang's historical leaderboards for
       <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/discussion/709522" target="_blank" rel="noopener">ARC-AGI-2</a>
-      and AIMO3. An automated GitHub Actions workflow polls the Kaggle public leaderboard API on 1-minute bursts every 5 minutes and publishes daily score improvements and inferred submission runtimes to this static dashboard.
+      and AIMO3. A Cloudflare Cron Worker dispatches a GitHub Actions 1-minute polling burst every 4 minutes across all active Kaggle competitions, publishing daily score improvements and inferred submission runtimes to this static dashboard.
     </p>
     <h3>How are runtimes estimated?</h3>
     <p>
@@ -1150,25 +1211,26 @@
     </p>
     <h3>Why do some cells show "-" for score or runtime?</h3>
     <p>
-      A dark-green cell means the team submitted that day. The score shows <code>-</code> if the submission did not beat their previous best public score. The runtime shows <code>-</code> for historical backfilled snapshots prior to live tracking, or when elapsed time exceeds the <strong>9h 30m</strong> cap (Name That LLM's 9h notebook limit + 30m Kaggle runtime obfuscation variance, e.g. during Kaggle queue buildup).
+      A dark-green cell means the team submitted that day. The score shows <code>-</code> if the submission did not beat their previous best public score. The runtime shows <code>-</code> for historical snapshots prior to live tracking, or when elapsed time exceeds the competition's notebook runtime cap + 30m Kaggle obfuscation variance (e.g. during Kaggle queue buildup).
     </p>
     <h3>Tips</h3>
     <p>
-      Hover any active green cell to see every submission observed that day (UTC start time, runtime, and score delta). Hover any team name to see member usernames and latest submission time. Press <code>/</code> to search across all ~8,800+ teams, or click <strong>#</strong>, <strong>Public</strong>, or <strong>Subs</strong> headers to re-sort.
+      Switch between any active Kaggle competition using the pills at the top (or <code>?comp=&lt;slug&gt;</code>). Hover any active green cell to see every submission observed that day, hover any team name for member usernames, press <code>/</code> to search across all teams, or open <strong>Score Progression</strong> to compare curves.
     </p>
   </div>
 </div>
 
 <script>
 (() => {
-  // Live data served from the single-commit `data` branch via GitHub's Fastly CDN (auto-gzipped, CORS *).
-  // When opened on localhost, falls back to local ./leaderboard.json unless ?api=... is passed.
-  const DEFAULT_API_URL = "https://raw.githubusercontent.com/shirvani-jr/name-that-llm-leaderboard/data/leaderboard.json";
+  // Multi-competition data served from the single-commit `data` branch via GitHub's Fastly CDN.
+  // When opened on localhost, falls back to local relative paths unless ?api=... is passed.
+  const DATA_BASE_URL = "https://raw.githubusercontent.com/shirvani-jr/name-that-llm-leaderboard/data";
+  const DEFAULT_COMP = "name-that-llm";
 
   const params = new URLSearchParams(window.location.search);
   const isLocalHost = ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
-  const API_URL = params.get("api")
-    || (isLocalHost || DEFAULT_API_URL.startsWith("__") ? "./leaderboard.json" : DEFAULT_API_URL);
+  const BASE_URL = isLocalHost ? "." : DATA_BASE_URL;
+  const CUSTOM_API_URL = params.get("api");
 
   const CHART_COLORS = [
     "#00d9ff", "#10b981", "#fbbf24", "#a78bfa", "#fb7185",
@@ -1178,6 +1240,10 @@
   ];
 
   const state = {
+    competitions: [],    // loaded from index.json
+    compSlug: params.get("comp") || DEFAULT_COMP,
+    compCache: new Map(), // slug -> last json
+    fetchController: null,
     data: null,
     dates: [],
     datesAsc: [],
@@ -1203,6 +1269,9 @@
   };
 
   const els = {
+    pageTitle: document.getElementById("pageTitle"),
+    kaggleLbLink: document.getElementById("kaggleLbLink"),
+    compSwitcher: document.getElementById("compSwitcher"),
     tabSwitcher: document.getElementById("tabSwitcher"),
     tablePanel: document.getElementById("tablePanel"),
     chartPanel: document.getElementById("chartPanel"),
@@ -1233,6 +1302,93 @@
     chartSvg: document.getElementById("chartSvg"),
     chartLegendList: document.getElementById("chartLegendList"),
   };
+
+  function getCompApiUrl(slug) {
+    if (CUSTOM_API_URL) return CUSTOM_API_URL;
+    const found = state.competitions.find((c) => c.slug === slug);
+    if (found && found.data_path) return `${BASE_URL}/${found.data_path}`;
+    if (slug === DEFAULT_COMP) return `${BASE_URL}/leaderboard.json`;
+    return `${BASE_URL}/comps/${encodeURIComponent(slug)}/leaderboard.json`;
+  }
+
+  function formatCompactScore(scoreStr, maxChars = 7) {
+    if (!scoreStr) return "-";
+    const s = String(scoreStr).trim();
+    if (s.length <= maxChars) return s;
+    const val = parseFloat(s);
+    if (Number.isNaN(val)) return s.slice(0, maxChars);
+    const abs = Math.abs(val);
+    if (abs >= 1e6) return (val / 1e6).toFixed(2) + "M";
+    if (abs >= 1e5) return Math.round(val).toString();
+    if (abs >= 100) return val.toFixed(1);
+    if (abs >= 10) return val.toFixed(3);
+    return val.toFixed(4);
+  }
+
+  function formatAxisValue(val, step) {
+    const abs = Math.abs(val);
+    if (abs >= 1e6) return (val / 1e6).toFixed(1) + "M";
+    if (abs >= 1e4) return (val / 1e3).toFixed(step >= 1000 ? 0 : 1) + "k";
+    if (step >= 1) return Math.round(val).toString();
+    const dec = Math.min(4, Math.max(1, Math.ceil(-Math.log10(step))));
+    return val.toFixed(dec);
+  }
+
+  function niceStep(rawStep) {
+    if (!Number.isFinite(rawStep) || rawStep <= 0) return 0.05;
+    const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const norm = rawStep / mag;
+    if (norm <= 1.2) return 1 * mag;
+    if (norm <= 2.5) return 2 * mag;
+    if (norm <= 5.5) return 5 * mag;
+    return 10 * mag;
+  }
+
+  function formatDelta(delta, decimals) {
+    if (delta === null || delta === undefined || Number.isNaN(delta)) return "";
+    const sign = delta > 0 ? "+" : "";
+    const d = Math.min(4, Math.max(0, decimals ?? 3));
+    return `${sign}${delta.toFixed(d)}`;
+  }
+
+  function renderCompSwitcher() {
+    if (!state.competitions.length) {
+      els.compSwitcher.innerHTML = "";
+      return;
+    }
+    els.compSwitcher.innerHTML = state.competitions.map((c) => {
+      const active = c.slug === state.compSlug ? " active" : "";
+      let tag = "";
+      if (c.ended) {
+        tag = `<span class="comp-pill-tag ended">Ended</span>`;
+      } else if (c.is_kernels_only) {
+        tag = `<span class="comp-pill-tag">Code</span>`;
+      }
+      const tip = `${c.title} · ${(c.team_count || 0).toLocaleString()} teams`
+        + (c.reward ? ` · ${c.reward}` : "")
+        + (c.deadline ? ` · ends ${c.deadline.slice(0, 10)}` : "");
+      return `<button class="comp-pill${active}" data-comp="${escHtml(c.slug)}" type="button" title="${escHtml(tip)}">`
+        + `<span>${escHtml(c.short_name || c.slug)}</span>${tag}</button>`;
+    }).join("");
+  }
+
+  async function fetchCompetitionIndex() {
+    if (CUSTOM_API_URL) return;
+    try {
+      const resp = await fetch(`${BASE_URL}/index.json`, { cache: "no-cache" });
+      if (!resp.ok) return;
+      const idx = await resp.json();
+      if (Array.isArray(idx.competitions) && idx.competitions.length > 0) {
+        state.competitions = idx.competitions;
+        if (!state.competitions.some((c) => c.slug === state.compSlug)) {
+          state.compSlug = idx.default_competition || state.competitions[0].slug;
+        }
+        renderCompSwitcher();
+      }
+    } catch (_err) {
+      // Single-competition local fallback works fine without index.json
+    }
+  }
 
   // Restore initial search, view pill, and tab from URL query
   if (state.query) {
@@ -1336,39 +1492,65 @@
     state.processed = processed;
 
     // Precompute overall #1 leaderboard frontier across ALL teams for each date
+    const hib = meta.higher_is_better !== false;
     const nameById = new Map();
-    for (const p of (data.positions || [])) nameById.set(p[0], p[1]);
+    let maxScoreLen = 0;
+    for (const p of (data.positions || [])) {
+      nameById.set(p[0], p[1]);
+      if (p[4] && p[4].length > maxScoreLen) maxScoreLen = p[4].length;
+    }
     const dayBest = new Map();
     for (const [tid, map] of processed.entries()) {
       for (const [day, cell] of map.entries()) {
         const val = parseFloat(cell.s);
         if (Number.isNaN(val)) continue;
         const cur = dayBest.get(day);
-        if (!cur || val > cur.score) {
-          dayBest.set(day, { score: val, teamName: nameById.get(tid) || tid });
+        const better = !cur || (hib ? val > cur.score : val < cur.score);
+        if (better) {
+          dayBest.set(day, { score: val, scoreStr: cell.s, teamName: nameById.get(tid) || tid });
         }
       }
     }
     const frontier = new Map();
-    let runMax = null;
+    let runBest = null;
     for (const day of state.datesAsc) {
       const b = dayBest.get(day);
-      if (b && (!runMax || b.score > runMax.score)) {
-        runMax = { score: b.score, teamName: b.teamName };
+      if (b && (!runBest || (hib ? b.score > runBest.score : b.score < runBest.score))) {
+        runBest = { score: b.score, scoreStr: b.scoreStr, teamName: b.teamName };
       }
-      if (runMax) frontier.set(day, runMax);
+      if (runBest) frontier.set(day, runBest);
     }
     state.frontierByDay = frontier;
 
     document.body.classList.toggle("has-private", Boolean(meta.has_private));
+    document.body.classList.toggle("wide-score", maxScoreLen > 6);
   }
 
   function updateStatusBar() {
     const meta = state.data?.meta || {};
+    const slug = meta.competition || state.compSlug || DEFAULT_COMP;
+    const shortName = meta.short_name || meta.title || slug;
     const total = meta.team_count ?? (state.data?.positions?.length || 0);
     const updatedIso = meta.updated_at;
     const liveSince = meta.live_since;
     const maxMin = meta.max_runtime_min || 570;
+    const hib = meta.higher_is_better !== false;
+    const hasMedals = Boolean(meta.awards_medals && meta.medal_lines && Object.keys(meta.medal_lines).length > 0);
+
+    els.pageTitle.textContent = `${shortName} Leaderboard History`;
+    document.title = `${shortName} — Historical Leaderboard & Runtimes`;
+    els.kaggleLbLink.href = `https://www.kaggle.com/competitions/${encodeURIComponent(slug)}/leaderboard`;
+
+    // Show/hide medal-only filter pills & chart toggle cleanly for non-medal competitions
+    for (const mView of ["gold", "silver", "bronze"]) {
+      const btn = els.viewPills.querySelector(`.pill[data-view="${mView}"]`);
+      if (btn) btn.style.display = hasMedals ? "" : "none";
+    }
+    if (!hasMedals && ["gold", "silver", "bronze"].includes(state.view)) {
+      state.view = "top500";
+      syncViewPills();
+    }
+    els.toggleMedalsBtn.style.display = hasMedals ? "" : "none";
 
     els.liveDot.className = "live-dot" + (meta.ended ? " ended" : "");
     els.statusText.className = "status-text";
@@ -1381,28 +1563,36 @@
       updatedFmt = `${hh}:${mm} UTC (${formatRelative(updatedIso)})`;
     }
 
+    const dirNote = hib ? "" : " · lower score is better ↓";
+    const rtNote = meta.is_kernels_only
+      ? `±30m Kaggle variance; >${formatRuntime(maxMin)} redacted`
+      : `scoring time tracked; >${formatRuntime(maxMin)} redacted`;
+
     if (meta.ended) {
-      els.statusText.textContent = `Competition ended — ${total.toLocaleString()} teams.`;
-      els.statusSub.textContent = ` Times may vary by ±30m; >${formatRuntime(maxMin)} redacted.`;
+      els.statusText.textContent = `Competition ended — ${total.toLocaleString()} teams${dirNote}.`;
+      els.statusSub.textContent = ` (${rtNote}).`;
     } else {
-      els.statusText.textContent = `Live — ${total.toLocaleString()} teams · Updated ${updatedFmt || "just now"}, auto-refreshing every minute.`;
+      els.statusText.textContent = `Live — ${total.toLocaleString()} teams${dirNote} · Updated ${updatedFmt || "just now"}, auto-refreshing.`;
       const liveDateLabel = liveSince ? liveSince.slice(0, 10) : "";
       els.statusSub.textContent = liveDateLabel
-        ? ` Runtimes tracked since ${liveDateLabel} (±30m Kaggle variance; >${formatRuntime(maxMin)} redacted).`
-        : ` Times may vary by ±30m; >${formatRuntime(maxMin)} redacted.`;
+        ? ` Live tracking since ${liveDateLabel} (${rtNote}).`
+        : ` (${rtNote}).`;
     }
 
     // Medal cutoffs
     const medals = meta.medal_lines || {};
     const chips = [];
-    if (medals.gold) {
-      chips.push(`<span class="medal-chip"><span class="medal-dot gold"></span>Gold #${medals.gold.rank}: ${escHtml(medals.gold.score)}</span>`);
+    if (hasMedals && medals.gold) {
+      chips.push(`<span class="medal-chip"><span class="medal-dot gold"></span>Gold #${medals.gold.rank}: ${escHtml(formatCompactScore(medals.gold.score, 8))}</span>`);
     }
-    if (medals.silver) {
-      chips.push(`<span class="medal-chip"><span class="medal-dot silver"></span>Silver #${medals.silver.rank}: ${escHtml(medals.silver.score)}</span>`);
+    if (hasMedals && medals.silver) {
+      chips.push(`<span class="medal-chip"><span class="medal-dot silver"></span>Silver #${medals.silver.rank}: ${escHtml(formatCompactScore(medals.silver.score, 8))}</span>`);
     }
-    if (medals.bronze) {
-      chips.push(`<span class="medal-chip"><span class="medal-dot bronze"></span>Bronze #${medals.bronze.rank}: ${escHtml(medals.bronze.score)}</span>`);
+    if (hasMedals && medals.bronze) {
+      chips.push(`<span class="medal-chip"><span class="medal-dot bronze"></span>Bronze #${medals.bronze.rank}: ${escHtml(formatCompactScore(medals.bronze.score, 8))}</span>`);
+    }
+    if (!hasMedals && meta.reward) {
+      chips.push(`<span class="medal-chip">${escHtml(meta.category || "Playground")} · ${escHtml(meta.reward)}</span>`);
     }
     els.medalsBar.innerHTML = chips.join("");
   }
@@ -1559,8 +1749,8 @@
         + `<span class="team-name">${escHtml(teamName)}</span>`
         + (members ? `<span class="team-members-sub">${escHtml(members)}</span>` : "")
         + `</td>`;
-      rowHtml += `<td class="sticky-col col-final">${privScore !== null && privScore !== undefined ? escHtml(privScore) : "-"}</td>`;
-      rowHtml += `<td class="sticky-col col-score">${escHtml(pubScore)}</td>`;
+      rowHtml += `<td class="sticky-col col-final">${privScore !== null && privScore !== undefined ? escHtml(formatCompactScore(privScore, 8)) : "-"}</td>`;
+      rowHtml += `<td class="sticky-col col-score" title="${escHtml(pubScore)}">${escHtml(formatCompactScore(pubScore, 8))}</td>`;
       rowHtml += `<td class="sticky-col col-subs">${subs}</td>`;
 
       for (let j = 0; j < dates.length; j++) {
@@ -1570,7 +1760,7 @@
           rowHtml += `<td class="col-date score-cell">-</td>`;
           continue;
         }
-        const scoreDisp = cell.showScore ? escHtml(cell.s) : "-";
+        const scoreDisp = cell.showScore ? escHtml(formatCompactScore(cell.s, 7)) : "-";
         const scoreCls = cell.showScore ? "score-value" : "score-value unchanged";
 
         let timeDisp = "-";
@@ -1621,6 +1811,8 @@
 
   function syncUrl() {
     const next = new URLSearchParams(window.location.search);
+    if (state.compSlug && state.compSlug !== DEFAULT_COMP) next.set("comp", state.compSlug);
+    else next.delete("comp");
     if (state.tab === "chart") next.set("tab", "chart");
     else next.delete("tab");
     if (state.query.trim()) next.set("q", state.query.trim());
@@ -1636,6 +1828,7 @@
   function getChartSeries() {
     if (!state.data) return [];
     const positions = state.data.positions || [];
+    const hib = state.data.meta?.higher_is_better !== false;
     const tMap = teamById();
     const chosen = [];
     const seen = new Set();
@@ -1656,19 +1849,20 @@
       const map = state.processed.get(tid);
       const points = [];
       if (map) {
-        let best = -Infinity;
+        let best = hib ? -Infinity : Infinity;
         for (const [day, cell] of map.entries()) {
           const val = parseFloat(cell.s);
           if (Number.isNaN(val)) continue;
-          if (val > best) {
+          const isBetter = hib ? val > best : val < best;
+          if (isBetter) {
             best = val;
             points.push({ day, score: val, scoreStr: cell.s, delta: cell.delta, r: cell.r, isImproved: true });
           } else if (points.length === 0) {
+            best = val;
             points.push({ day, score: val, scoreStr: cell.s, delta: null, r: cell.r, isImproved: true });
           }
         }
       }
-      // Always ensure latest public score appears if history was empty
       const curVal = parseFloat(p[4]);
       if (points.length === 0 && !Number.isNaN(curVal) && state.datesAsc.length > 0) {
         const lastDay = (p[6] || "").slice(0, 10) || state.datesAsc[state.datesAsc.length - 1];
@@ -1744,7 +1938,10 @@
     const maxDayIdx = Math.max(1, visDays.length - 1);
 
     const series = getChartSeries();
-    const medals = state.data.meta?.medal_lines || {};
+    const meta = state.data.meta || {};
+    const hib = meta.higher_is_better !== false;
+    const medals = meta.awards_medals ? (meta.medal_lines || {}) : {};
+    const hasMedals = Object.keys(medals).length > 0;
 
     // Compute each series' visible trajectory (carrying forward last pre-window score so curves start cleanly at left edge)
     let yMin = Infinity;
@@ -1768,18 +1965,19 @@
       return { ...s, visPoints: pts };
     });
 
-    // Include frontier upper bound & medal lines in Y range (clip early low frontier tail so Top-N race stays crisp)
+    // Include frontier best bound & medal lines in Y range
     const frontierPts = [];
     if (state.chartShowFrontier) {
       for (const d of visDays) {
         const f = state.frontierByDay.get(d);
         if (f) {
-          frontierPts.push({ day: d, score: f.score, teamName: f.teamName });
-          if (f.score > yMax) yMax = f.score;
+          frontierPts.push({ day: d, score: f.score, scoreStr: f.scoreStr, teamName: f.teamName });
+          if (hib && f.score > yMax) yMax = f.score;
+          if (!hib && f.score < yMin) yMin = f.score;
         }
       }
     }
-    if (state.chartShowMedals) {
+    if (state.chartShowMedals && hasMedals) {
       for (const k of ["gold", "silver", "bronze"]) {
         const sc = parseFloat(medals[k]?.score);
         if (!Number.isNaN(sc)) {
@@ -1788,13 +1986,17 @@
         }
       }
     }
-    if (!Number.isFinite(yMin) || !Number.isFinite(yMax) || yMin === yMax) {
-      yMin = 0.55;
-      yMax = 0.85;
+    if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) {
+      yMin = 0;
+      yMax = 1;
+    } else if (yMin === yMax) {
+      const bump = Math.max(0.01, Math.abs(yMin) * 0.05);
+      yMin -= bump;
+      yMax += bump;
     }
 
-    const span = Math.max(0.02, yMax - yMin);
-    const stepTick = span <= 0.08 ? 0.01 : span <= 0.18 ? 0.02 : 0.05;
+    const span = Math.max(1e-6, yMax - yMin);
+    const stepTick = niceStep(span / 6);
     const domainMin = Math.floor((yMin - span * 0.06) / stepTick) * stepTick;
     const domainMax = Math.ceil((yMax + span * 0.06) / stepTick) * stepTick;
 
@@ -1805,10 +2007,10 @@
 
     // Subtle horizontal grid & Y-axis labels
     svg += `<g class="chart-grid">`;
-    for (let v = domainMin; v <= domainMax + 1e-9; v += stepTick) {
+    for (let v = domainMin; v <= domainMax + stepTick * 0.01; v += stepTick) {
       const y = yOfScore(v);
       svg += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${(W - pad.right).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#243354" stroke-dasharray="3,4" stroke-width="1"/>`;
-      svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8b95ad" font-size="11">${v.toFixed(3)}</text>`;
+      svg += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#8b95ad" font-size="11">${escHtml(formatAxisValue(v, stepTick))}</text>`;
     }
 
     // X-axis date ticks (guaranteed non-overlapping, always including first & last date)
@@ -1856,7 +2058,7 @@
     }
 
     // Current Gold / Silver / Bronze cutoff reference lines
-    if (state.chartShowMedals) {
+    if (state.chartShowMedals && hasMedals) {
       const medalDefs = [
         { key: "gold", label: "Gold", color: "#fbbf24" },
         { key: "silver", label: "Silver", color: "#cbd5e1" },
@@ -1871,7 +2073,7 @@
         let ly = y + 3.5;
         if (Math.abs(ly - lastLabelY) < 12) ly = lastLabelY + 12;
         lastLabelY = ly;
-        svg += `<text x="${(W - pad.right + 6).toFixed(1)}" y="${ly.toFixed(1)}" fill="${m.color}" font-size="10.5" font-weight="600">${m.label} ${sc.toFixed(3)}</text>`;
+        svg += `<text x="${(W - pad.right + 6).toFixed(1)}" y="${ly.toFixed(1)}" fill="${m.color}" font-size="10.5" font-weight="600">${m.label} ${escHtml(formatCompactScore(medals[m.key].score, 7))}</text>`;
       }
     }
 
@@ -1931,7 +2133,7 @@
         <span class="legend-swatch" style="background:${s.color}"></span>
         <span class="legend-rank">#${s.rank}</span>
         <span class="legend-name" title="${escHtml(s.name)}">${escHtml(s.name)}</span>
-        <span class="legend-score">${escHtml(s.score)}</span>
+        <span class="legend-score" title="${escHtml(s.score)}">${escHtml(formatCompactScore(s.score, 7))}</span>
       </div>
     `).join("");
 
@@ -1966,14 +2168,16 @@
       line.setAttribute("x2", cx.toFixed(1));
     }
 
-    const maxMin = state.data?.meta?.max_runtime_min || 570;
+    const meta = state.data?.meta || {};
+    const hib = meta.higher_is_better !== false;
+    const dec = meta.score_decimals ?? 3;
+    const maxMin = meta.max_runtime_min || 570;
     const rowsAtDay = [];
     let dotsHtml = "";
     const activeFocus = state.chartHoverTid || state.chartFocusTid;
 
     for (const s of geom.plotted) {
       if (activeFocus && s.tid !== activeFocus) continue;
-      // Find latest recorded score <= day
       let bestPt = null;
       let exactCell = state.processed.get(s.tid)?.get(day) || null;
       for (const pt of s.points) {
@@ -1996,12 +2200,12 @@
     }
     if (dots) dots.innerHTML = dotsHtml;
 
-    rowsAtDay.sort((a, b) => b.score - a.score || a.rank - b.rank);
+    rowsAtDay.sort((a, b) => (hib ? b.score - a.score : a.score - b.score) || a.rank - b.rank);
     const frontier = state.frontierByDay.get(day);
 
     let html = `<div class="tt-title">${escHtml(day)} UTC</div>`;
     if (frontier && state.chartShowFrontier) {
-      html += `<div class="tt-row" style="margin-bottom:4px;"><span class="tt-label">#1 Frontier</span><span class="tt-val gold">${frontier.score.toFixed(3)} · ${escHtml(frontier.teamName)}</span></div>`;
+      html += `<div class="tt-row" style="margin-bottom:4px;"><span class="tt-label">#1 Frontier</span><span class="tt-val gold">${escHtml(formatCompactScore(frontier.scoreStr || frontier.score, 8))} · ${escHtml(frontier.teamName)}</span></div>`;
     }
     if (rowsAtDay.length === 0) {
       html += `<div class="tt-note">No plotted teams had submitted by this date.</div>`;
@@ -2009,7 +2213,7 @@
       html += `<div class="tt-events">`;
       for (const r of rowsAtDay.slice(0, 12)) {
         const deltaBadge = r.improvedToday && r.delta !== null
-          ? ` <span style="color:#10b981;">(+${r.delta.toFixed(3)})</span>`
+          ? ` <span style="color:#10b981;">(${escHtml(formatDelta(r.delta, dec))})</span>`
           : r.improvedToday ? ` <span style="color:#00d9ff;">★</span>` : "";
         const rtBadge = r.rt !== null ? ` <span style="color:#8b95ad;">${formatRuntime(r.rt)}</span>` : "";
         html += `<div class="tt-event">`
@@ -2017,7 +2221,7 @@
           + `<span style="width:7px;height:7px;border-radius:50%;background:${r.color};flex-shrink:0;"></span>`
           + `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;">${escHtml(r.name)}</span>`
           + `</span>`
-          + `<span style="flex-shrink:0;"><strong>${escHtml(r.scoreStr)}</strong>${deltaBadge}${rtBadge}</span>`
+          + `<span style="flex-shrink:0;"><strong>${escHtml(formatCompactScore(r.scoreStr, 8))}</strong>${deltaBadge}${rtBadge}</span>`
           + `</div>`;
       }
       if (rowsAtDay.length > 12) {
@@ -2164,27 +2368,33 @@
   }
 
   async function fetchLeaderboard(manual = false) {
-    if (state.loading) return;
+    const targetSlug = state.compSlug;
+    if (state.fetchController) state.fetchController.abort();
+    const controller = new AbortController();
+    state.fetchController = controller;
     state.loading = true;
+
     if (manual || !state.data) {
       els.liveDot.className = "live-dot loading";
       if (!state.data) {
         els.statusText.className = "status-text loading";
-        els.statusText.textContent = "Loading leaderboard history…";
+        els.statusText.textContent = `Loading ${targetSlug} leaderboard history…`;
       }
     }
 
     try {
-      // Keep request a simple CORS GET (no custom headers) so CDNs like raw.githubusercontent.com
-      // never reject a CORS OPTIONS preflight; browsers handle HTTP ETag/304 natively.
-      const resp = await fetch(API_URL, { cache: "no-cache" });
+      const url = getCompApiUrl(targetSlug);
+      const resp = await fetch(url, { cache: "no-cache", signal: controller.signal });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
 
       const json = await resp.json();
+      if (state.compSlug !== targetSlug) return;
+      state.compCache.set(targetSlug, json);
+
       const updatedAt = json?.meta?.updated_at || null;
-      if (state.data && updatedAt && updatedAt === state.lastUpdatedAt && !manual) {
+      if (state.data && state.data.meta?.competition === targetSlug && updatedAt && updatedAt === state.lastUpdatedAt && !manual) {
         updateStatusBar();
         return;
       }
@@ -2193,25 +2403,61 @@
       preprocessData(json);
       renderAll();
     } catch (err) {
+      if (err.name === "AbortError") return;
       els.liveDot.className = "live-dot error";
       els.statusText.className = "status-text error";
-      els.statusText.textContent = `Unable to reach leaderboard API (${err.message}). Retrying in 60s…`;
+      els.statusText.textContent = `Unable to load ${targetSlug} (${err.message}). Retrying in 60s…`;
       els.statusSub.textContent = "";
     } finally {
-      state.loading = false;
+      if (state.fetchController === controller) {
+        state.loading = false;
+      }
     }
   }
+
+  // Competition switcher click
+  els.compSwitcher.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".comp-pill[data-comp]");
+    if (!btn || btn.dataset.comp === state.compSlug) return;
+    state.compSlug = btn.dataset.comp;
+    state.lastUpdatedAt = null;
+    state.sortKey = "rank";
+    state.sortDir = "asc";
+    state.query = "";
+    els.searchInput.value = "";
+    els.searchClear.classList.remove("visible");
+    state.chartPinnedIds = [];
+    state.chartFocusTid = null;
+    state.chartHoverTid = null;
+    renderCompSwitcher();
+    syncUrl();
+
+    const cached = state.compCache.get(state.compSlug);
+    if (cached) {
+      state.data = cached;
+      state.lastUpdatedAt = cached.meta?.updated_at || null;
+      preprocessData(cached);
+      renderAll();
+    } else {
+      state.data = null;
+      els.lbBody.innerHTML = `<tr><td class="empty-state" colspan="10">Loading ${escHtml(state.compSlug)}…</td></tr>`;
+    }
+    fetchLeaderboard(true);
+  });
 
   // Event listeners: sorting
   els.lbHead.addEventListener("click", (ev) => {
     const th = ev.target.closest("th.sortable");
     if (!th) return;
     const key = th.dataset.sort;
+    const hib = state.data?.meta?.higher_is_better !== false;
     if (state.sortKey === key) {
       state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
     } else {
       state.sortKey = key;
-      state.sortDir = (key === "rank" || key === "private") ? "asc" : "desc";
+      if (key === "rank" || key === "private") state.sortDir = "asc";
+      else if (key === "public") state.sortDir = hib ? "desc" : "asc";
+      else state.sortDir = "desc";
     }
     renderHeader();
     renderBody();
@@ -2348,8 +2594,8 @@
 
       let deltaStr = "";
       if (cell.delta !== null) {
-        const sign = cell.delta >= 0 ? "+" : "";
-        deltaStr = ` (${sign}${cell.delta.toFixed(3)})`;
+        const dec = meta.score_decimals ?? 3;
+        deltaStr = ` (${formatDelta(cell.delta, dec)})`;
       }
 
       let html = `<div class="tt-title">${escHtml(p[1])} · ${escHtml(day)}</div>`;
@@ -2412,9 +2658,12 @@
     }
   });
 
-  // Boot
-  fetchLeaderboard(false);
-  startAutoRefresh();
+  // Boot: load competition manifest then active competition data
+  (async () => {
+    await fetchCompetitionIndex();
+    await fetchLeaderboard(false);
+    startAutoRefresh();
+  })();
 })();
 </script>
 </body>
