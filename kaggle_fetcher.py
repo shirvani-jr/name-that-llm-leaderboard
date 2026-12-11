@@ -17,6 +17,7 @@ from kagglesdk import KaggleClient
 from kagglesdk.competitions.types.competition_api_service import (
     ApiDownloadLeaderboardRequest,
     ApiListCompetitionsRequest,
+    ApiListSubmissionsRequest,
 )
 from kagglesdk.competitions.types.competition_enums import CompetitionListTab, CompetitionSortBy
 from kagglesdk.users.types.account_service import ApiVersion, GenerateAccessTokenRequest
@@ -226,6 +227,56 @@ def discover_active_competitions(
                         "team_count_hint": teams,
                         "is_kernels_only": bool(getattr(c, "is_kernels_submissions_only", False)),
                         "awards_medals": bool(getattr(c, "awards_points", False)),
+                        "user_has_entered": bool(getattr(c, "user_has_entered", False)),
                     }
 
     return list(found.values())
+
+
+def fetch_own_submissions(
+    competition: str,
+    *,
+    token_cache_path: Path | None = None,
+    max_pages: int = 40,
+) -> list[dict[str, Any]]:
+    """Fetch the authenticated user's team submissions for a joined competition.
+
+    Intentionally strips descriptions, error messages, and notebook URLs — returns
+    strictly public score, UTC timestamp, status, submitter handle, and team name.
+    """
+    kwargs = _build_client_kwargs(token_cache_path, force_refresh=False)
+    out: list[dict[str, Any]] = []
+    page_token: str | None = None
+
+    with KaggleClient(**kwargs) as client:
+        for page in range(1, max_pages + 1):
+            req = ApiListSubmissionsRequest()
+            req.competition_name = competition
+            req.page = page
+            if page_token:
+                req.page_token = page_token
+            resp = client.competitions.competition_api_client.list_submissions(req)
+            subs = resp.submissions or []
+            if not subs:
+                break
+            for s in subs:
+                d = getattr(s, "date", None)
+                if d is not None and hasattr(d, "isoformat"):
+                    date_str = d.isoformat()
+                else:
+                    date_str = str(d or "")
+                out.append(
+                    {
+                        "date": date_str,
+                        "public_score": str(getattr(s, "public_score", "") or "").strip(),
+                        "status": str(getattr(s, "status", "") or ""),
+                        "submitted_by": str(getattr(s, "submitted_by", "") or "").strip(),
+                        "team_name": str(getattr(s, "team_name", "") or "").strip(),
+                    }
+                )
+            nxt = getattr(resp, "next_page_token", None)
+            if not nxt or nxt == page_token:
+                break
+            page_token = nxt
+
+    return out

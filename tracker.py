@@ -79,7 +79,7 @@ KNOWN_COMPETITION_OVERRIDES: dict[str, dict[str, Any]] = {
 MAX_POLL_GAP_SECONDS = 1800
 MIDPOINT_GAP_THRESHOLD_SECONDS = 90
 MAX_NEW_TEAM_RUNTIME_MINUTES = 1440
-MAX_EVENTS_PER_DAY = 8
+MAX_EVENTS_PER_DAY = 12
 MAX_RECENT_SUB_DATES = 12
 POST_DEADLINE_GRACE_HOURS = 48
 
@@ -248,6 +248,8 @@ def sync_competition_meta(state: dict[str, Any], comp_cfg: dict[str, Any]) -> No
         meta["is_kernels_only"] = bool(comp_cfg["is_kernels_only"])
     if "awards_medals" in comp_cfg:
         meta["awards_medals"] = bool(comp_cfg["awards_medals"])
+    if "user_has_entered" in comp_cfg:
+        meta["user_has_entered"] = bool(comp_cfg["user_has_entered"])
     if overrides:
         meta["runtime_limit_minutes"] = overrides["runtime_limit_minutes"]
         meta["max_display_runtime_minutes"] = overrides["max_display_runtime_minutes"]
@@ -552,6 +554,144 @@ def ingest_snapshot(
         "new_submissions": new_submissions,
         "score_changes": score_changes,
         "continuous_runtime_tracking": is_continuous,
+    }
+
+
+def _find_own_team_id(
+    state: dict[str, Any],
+    submissions: list[dict[str, Any]],
+) -> str | None:
+    """Locate the authenticated user's team_id in state['positions']."""
+    usernames = {
+        str(s.get("submitted_by") or "").strip().lower()
+        for s in submissions
+        if s.get("submitted_by")
+    }
+    team_names = {
+        str(s.get("team_name") or "").strip()
+        for s in submissions
+        if s.get("team_name")
+    }
+    # Prefer exact username match in TeamMemberUserNames (immune to team renames)
+    if usernames:
+        for p in state.get("positions", []):
+            members = {m.strip().lower() for m in str(p.get("members") or "").split(",") if m.strip()}
+            if members & usernames:
+                return str(p["team_id"])
+    # Fallback to exact TeamName match
+    if team_names:
+        for p in state.get("positions", []):
+            if str(p.get("team_name") or "").strip() in team_names:
+                return str(p["team_id"])
+    return None
+
+
+def ingest_own_submissions(
+    state: dict[str, Any],
+    submissions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Backfill/enrich the authenticated user's own team history from Kaggle submissions.
+
+    Uses strictly public score + UTC timestamp (never descriptions/URLs), replaces
+    incomplete pre-merge snapshots with the team's authoritative chronological
+    submission record, and preserves any live-inferred runtimes already captured.
+    """
+    if not submissions:
+        return {"matched": False, "scored_subs": 0, "days": 0}
+
+    own_tid = _find_own_team_id(state, submissions)
+    if not own_tid:
+        return {"matched": False, "scored_subs": 0, "days": 0}
+
+    scored: list[tuple[datetime, str, str]] = []
+    for s in submissions:
+        status = str(s.get("status") or "").upper()
+        if "COMPLETE" not in status:
+            continue
+        score = norm_score(s.get("public_score", ""))
+        if not score or score_val(score) is None:
+            continue
+        raw_date = s.get("date")
+        if not raw_date:
+            continue
+        try:
+            dt = parse_utc(str(raw_date))
+        except Exception:
+            continue
+        scored.append((dt, dt.strftime("%Y-%m-%d %H:%M:%S"), score))
+
+    if not scored:
+        return {"matched": True, "team_id": own_tid, "scored_subs": 0, "days": 0}
+
+    scored.sort(key=lambda x: x[0])
+
+    meta = state["meta"]
+    hib = bool(meta.get("higher_is_better", True))
+    old_hist: dict[str, dict[str, Any]] = state.get("history", {}).get(own_tid, {})
+
+    by_day: dict[str, list[tuple[str, str]]] = {}
+    for _, ts_str, score in scored:
+        day = ts_str[:10]
+        hhmm = ts_str[11:16]
+        by_day.setdefault(day, []).append((hhmm, score))
+
+    new_hist: dict[str, dict[str, Any]] = {}
+    running_best_val: float | None = None
+    running_best_str: str = ""
+
+    for day in sorted(by_day):
+        day_subs = by_day[day]
+        existing_cell = old_hist.get(day) or {}
+        rt_by_hhmm: dict[str, int] = {}
+        for ev in existing_cell.get("e") or []:
+            if isinstance(ev, list) and len(ev) >= 2 and ev[0] and ev[1] is not None:
+                rt_by_hhmm[str(ev[0])] = int(ev[1])
+
+        events: list[list[Any]] = []
+        latest_rt: int | None = None
+        for hhmm, sc in day_subs:
+            sv = score_val(sc)
+            if sv is not None:
+                if running_best_val is None or (hib and sv > running_best_val) or (not hib and sv < running_best_val):
+                    running_best_val = sv
+                    running_best_str = sc
+            ev_rt = rt_by_hhmm.get(hhmm)
+            if ev_rt is not None:
+                latest_rt = ev_rt
+            events.append([hhmm, ev_rt, sc])
+
+        if latest_rt is None and existing_cell.get("r") is not None:
+            latest_rt = int(existing_cell["r"])
+
+        if len(events) > MAX_EVENTS_PER_DAY:
+            events = events[-MAX_EVENTS_PER_DAY:]
+
+        new_hist[day] = {
+            "s": running_best_str,
+            "r": latest_rt,
+            "n": len(day_subs),
+            "e": events,
+        }
+
+    # Keep any live-polled days strictly newer than the latest submission returned by API
+    latest_api_day = max(by_day)
+    for day, cell in old_hist.items():
+        if day > latest_api_day:
+            new_hist[day] = cell
+
+    state.setdefault("history", {})[own_tid] = new_hist
+    meta["own_team_id"] = own_tid
+    # Record the current leaderboard SubmissionCount so we only re-sync on new subs
+    for p in state.get("positions", []):
+        if str(p["team_id"]) == own_tid:
+            meta["own_subs_synced_count"] = int(p.get("submission_count") or 0)
+            break
+
+    return {
+        "matched": True,
+        "team_id": own_tid,
+        "scored_subs": len(scored),
+        "days": len(new_hist),
     }
 
 

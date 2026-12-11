@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tracker import (
     build_public_payload,
     compute_medal_lines,
+    ingest_own_submissions,
     ingest_snapshot,
     load_state,
     make_empty_state,
@@ -209,6 +210,44 @@ class TestTracker(unittest.TestCase):
         self.assertFalse(sp["meta"]["higher_is_better"])
         self.assertEqual(sp["meta"]["score_decimals"], 0)
         self.assertEqual(sp["positions"][0][4], "122358")
+
+    def test_own_team_submission_sync_preserves_live_runtimes_and_cleans_premerge(self) -> None:
+        state = make_empty_state({"slug": "name-that-llm", "title": "Name That LLM", "start_date": "2026-10-14"})
+        # Seed with a stale pre-merge snapshot (11-18 = 0.683) and a live runtime on 12-09 (00:07 -> 215m)
+        csv_live = _make_csv([
+            (1, "17144027", "UC Berkeley", "2026-12-09 00:07:35", "0.835", 197, "alishirvani,menidavidgottesman"),
+            (2, "200", "Rival", "2026-12-09 01:00:00", "0.820", 20, "rival"),
+        ])
+        ingest_snapshot(state, parse_leaderboard_csv_text(csv_live), datetime(2026, 12, 9, 3, 42, tzinfo=timezone.utc), live=True)
+        state["history"]["17144027"]["2026-11-18"] = {"s": "0.683", "r": None, "n": 0, "e": []}
+        state["history"]["17144027"]["2026-12-09"] = {"s": "0.835", "r": 215, "n": 1, "e": [["00:07", 215, None]]}
+
+        subs = [
+            {"date": "2026-10-16T18:39:56", "public_score": "0.344", "status": "SubmissionStatus.COMPLETE", "submitted_by": "menidavidgottesman", "team_name": "UC Berkeley"},
+            {"date": "2026-10-16T21:10:00", "public_score": "0.492", "status": "SubmissionStatus.COMPLETE", "submitted_by": "menidavidgottesman", "team_name": "UC Berkeley"},
+            {"date": "2026-11-16T12:00:00", "public_score": "0.776", "status": "SubmissionStatus.COMPLETE", "submitted_by": "menidavidgottesman", "team_name": "UC Berkeley"},
+            {"date": "2026-11-27T00:02:07", "public_score": "", "status": "SubmissionStatus.COMPLETE", "submitted_by": "menidavidgottesman", "team_name": "UC Berkeley"},
+            {"date": "2026-12-09T00:00:47", "public_score": "0.835", "status": "SubmissionStatus.COMPLETE", "submitted_by": "alishirvani", "team_name": "UC Berkeley"},
+            {"date": "2026-12-09T00:07:35", "public_score": "0.823", "status": "SubmissionStatus.COMPLETE", "submitted_by": "alishirvani", "team_name": "UC Berkeley"},
+        ]
+        res = ingest_own_submissions(state, subs)
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["team_id"], "17144027")
+        self.assertEqual(res["scored_subs"], 5)
+
+        h = state["history"]["17144027"]
+        # Stale pre-merge 11-18 snapshot is cleaned out
+        self.assertNotIn("2026-11-18", h)
+        # 10-16 has both submissions & running best 0.492
+        self.assertEqual(h["2026-10-16"]["s"], "0.492")
+        self.assertEqual(h["2026-10-16"]["n"], 2)
+        self.assertEqual(h["2026-10-16"]["e"], [["18:39", None, "0.344"], ["21:10", None, "0.492"]])
+        # 12-09 keeps live runtime 215 on 00:07 while showing both exact scores (0.835 & 0.823)
+        self.assertEqual(h["2026-12-09"]["s"], "0.835")
+        self.assertEqual(h["2026-12-09"]["r"], 215)
+        self.assertEqual(h["2026-12-09"]["n"], 2)
+        self.assertEqual(h["2026-12-09"]["e"], [["00:00", None, "0.835"], ["00:07", 215, "0.823"]])
+        self.assertEqual(state["meta"]["own_subs_synced_count"], 197)
 
 
 if __name__ == "__main__":

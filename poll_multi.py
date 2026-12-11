@@ -20,11 +20,13 @@ from kaggle_fetcher import (
     discover_active_competitions,
     ensure_auth_token,
     fetch_leaderboard_zip,
+    fetch_own_submissions,
 )
 from tracker import (
     COMPETITION_SLUG,
     atomic_write_bytes,
     fmt_utc,
+    ingest_own_submissions,
     ingest_snapshot,
     is_past_grace_period,
     load_state,
@@ -184,6 +186,39 @@ def main() -> None:
 
     if total_ok_polls == 0:
         raise SystemExit("All leaderboard polls failed across all competitions!")
+
+    # 4b. Sync full team submission history for competitions the user has entered
+    #     (only calls Kaggle list_submissions when never synced or when SubmissionCount changes)
+    for slug in active_slugs:
+        st = states.get(slug)
+        if not st or not st.get("positions"):
+            continue
+        meta = st["meta"]
+        if not meta.get("user_has_entered") and slug != COMPETITION_SLUG:
+            continue
+        own_tid = meta.get("own_team_id")
+        synced_cnt = meta.get("own_subs_synced_count")
+        need_sync = own_tid is None or synced_cnt is None
+        if not need_sync and own_tid is not None:
+            for p in st["positions"]:
+                if str(p["team_id"]) == str(own_tid):
+                    if int(p.get("submission_count") or 0) != int(synced_cnt):
+                        need_sync = True
+                    break
+        if not need_sync:
+            continue
+        try:
+            subs = fetch_own_submissions(slug, token_cache_path=token_cache)
+            if subs:
+                res = ingest_own_submissions(st, subs)
+                if res.get("matched"):
+                    touched_slugs.add(slug)
+                    print(
+                        f"[own-sync] {slug}: team={res['team_id']} "
+                        f"scored_subs={res['scored_subs']} days={res['days']}"
+                    )
+        except Exception as exc:
+            print(f"[own-sync] {slug}: skipped ({exc})")
 
     # 5. Save per-competition artifacts & build unified index.json
     index_items: list[dict[str, Any]] = []
